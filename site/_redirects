@@ -27,3 +27,5 @@
 /models/pixels-v3/denoiser.data https://kani-models.chatgpt-ai-5-2o2.workers.dev/assets/pixels-v3/02209ae8fb8859233597598db56ae9ac8db682ff773fb69d70aa99162ca5c4f2/denoiser.data 302
 /models/pixels-v4/denoiser.data https://huggingface.co/KelusInc/kani-models/resolve/3994030dd45dac6d7d2bd17fe6ffd513834e0bf6/pixels-v4/denoiser.data 302
 /models/pixels-sr-1/sr1.data https://huggingface.co/KelusInc/kani-models/resolve/3994030dd45dac6d7d2bd17fe6ffd513834e0bf6/pixels-sr-1/sr1.data 302
+/android https://github.com/KelusIDE/KelusModelB1/releases/download/v0.5.15/kani-0.5.15.apk 302
+/android.apk https://github.com/KelusIDE/KelusModelB1/releases/download/v0.5.15/kani-0.5.15.apk 302
