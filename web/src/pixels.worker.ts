@@ -4,7 +4,7 @@ import { BOS, EOS, Model, enableKernels, loadWeights } from '../../site/b1.js';
 import { otterStates } from './otterStates.mjs';
 import { cleanPrompt, promptProblem } from './pixelsPrompt.mjs';
 import { integrate, normalNoise, schedule } from './pixelsMath.mjs';
-import { crop, enlarge, place, rgbaOf, tiles } from './pixelsUpscale.mjs';
+import { crop, enlarge, place, rgbaOf, sharpenRgba, tiles } from './pixelsUpscale.mjs';
 
 // Kani Pixels v4: Kani Otter 4.13 (the chat model's own int8 weights, shared Cache Storage entry) reads the prompt
 // with its first 16 blocks; the ONNX U-Net (kelus/export_pixels_v4.py) draws on WebGPU with classifier-free guidance.
@@ -24,10 +24,11 @@ ort.env.wasm.wasmPaths = { mjs: new URL(mjs, self.location.href).href,
   wasm: new URL('/models/onnxruntime-web-1.31.0-dev.20260914/ort-wasm-simd-threaded.asyncify.wasm', REMOTE).href };
 const post = (data: unknown) => self.postMessage(data);
 type Session = Awaited<ReturnType<typeof ort.InferenceSession.create>>;
-type Manifest = { kind: string; size: number; guidance: number; weights_sha256: string; weights_bytes: number; graph?: string;
+type Manifest = { kind: string; size: number; guidance: number; churn?: number; churn_max?: number; weights_sha256: string; weights_bytes: number; graph?: string;
   text_encoder: { model: string; layers: number; width: number; max_tokens: number; source_checkpoint_sha256: string } };
 type Part = { graph: string; weights: string; weights_sha256: string; weights_bytes: number; scale: number };
-type SrManifest = { kind: string; sr1: Part & { aug: number; sample_steps: number; sigma_min: number; sigma_max: number }; sr2: Part };
+type SrManifest = { kind: string; sr1: Part & { aug: number; sample_steps: number; sigma_min: number; sigma_max: number; churn?: number; churn_max?: number }; sr2: Part;
+  unsharp?: { amount: number; sigma: number } };
 type Phase = 'download' | 'reader' | 'upscaler';
 let session: Session | null = null, sr1: Session | null = null, sr2: Session | null = null;
 let otter: any = null, manifest: Manifest | null = null, srManifest: SrManifest | null = null, empty: Float32Array | null = null;
@@ -152,7 +153,7 @@ async function draw(prompt: string, seed: number, steps: number, height: number,
         const pred = await output.prediction.getData() as Float32Array;
         return Float32Array.from(x, (v, i) => skip * v + cout * (pred[i + n] + guidance * (pred[i] - pred[i + n])));
       } finally { image.dispose(); noise.dispose(); free(output); }
-    }, (current: number, total: number) => post({ type: 'progress', phase: 'generate', current, total }));
+    }, (current: number, total: number) => post({ type: 'progress', phase: 'generate', current, total }), { churn: (m.churn ?? 0) * steps / 32, churnMax: m.churn_max ?? 50, seed }); // churn tuned at 32 steps: same noise per step at 16
   } finally { statesTensor.dispose(); keepTensor.dispose(); }
 }
 
@@ -175,7 +176,7 @@ async function sharpen(low: Float32Array, height: number, width: number, seed: n
         const pred = await output.prediction.getData() as Float32Array;
         return Float32Array.from(x, (v, i) => skip * v + cout * pred[i]);
       } finally { image.dispose(); noise.dispose(); free(output); }
-    }, (current: number, total: number) => post({ type: 'progress', phase: 'sharpen', current, total }));
+    }, (current: number, total: number) => post({ type: 'progress', phase: 'sharpen', current, total }), { churn: part.churn ?? 0, churnMax: part.churn_max ?? 50, seed: (seed ^ 0x27d4eb2d) >>> 0 });
     return (result as Float32Array).map((v: number) => Math.max(-1, Math.min(1, v)));
   } finally { lowTensor.dispose(); aug.dispose(); }
 }
@@ -201,6 +202,12 @@ async function to1080(pixels: Float32Array, height: number, width: number) {
   context.imageSmoothingEnabled = true; context.imageSmoothingQuality = 'high';
   const rows = Math.round(1080 * width / 1920);
   context.drawImage(source, 0, (height - rows) / 2, width, rows, 0, 0, 1920, 1080);
+  const unsharp = srManifest?.unsharp;
+  if (unsharp && unsharp.amount > 0) {
+    const frame = context.getImageData(0, 0, 1920, 1080);
+    sharpenRgba(frame.data, 1920, 1080, unsharp.amount, unsharp.sigma);
+    context.putImageData(frame, 0, 0);
+  }
   return target.convertToBlob({ type: 'image/png' });
 }
 

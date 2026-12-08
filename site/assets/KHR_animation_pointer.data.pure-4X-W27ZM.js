@@ -1,0 +1,1 @@
+export{a as _RegisterKHRAnimationPointerData}from"./BabylonViewer-D95QWewJ.js";

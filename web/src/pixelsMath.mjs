@@ -20,10 +20,18 @@ export function normalNoise(length, seed) {
   return out;
 }
 
-export async function integrate(initial, times, denoise, onStep = (_current, _total) => {}) {
+// Heun sampler (Karras et al. 2022). churn > 0 adds fresh noise at each step with sigma between 0.05 and churnMax (their
+// Algorithm 2). Kept to low sigmas it sharpens detail without changing what the picture shows. churn 0 = deterministic.
+export async function integrate(initial, times, denoise, onStep = (_current, _total) => {}, { churn = 0, churnMax = 50, seed = 0 } = {}) {
   let x = initial.slice();
-  for (let i = 0; i < times.length - 1; i++) {
-    const t = times[i], next = times[i + 1], dt = next - t;
+  const steps = times.length - 1;
+  for (let i = 0; i < steps; i++) {
+    const gamma = churn > 0 && times[i] >= 0.05 && times[i] <= churnMax ? Math.min(churn / steps, Math.SQRT2 - 1) : 0;
+    const t = times[i] * (1 + gamma), next = times[i + 1], dt = next - t;
+    if (gamma > 0) {
+      const extra = normalNoise(x.length, (seed + 0x632be5ab * (i + 1)) >>> 0), scale = Math.sqrt(t * t - times[i] * times[i]) * 1.003;
+      x = Float32Array.from(x, (v, j) => v + scale * extra[j]);
+    }
     const clean = await denoise(x, t);
     const d = Float32Array.from(x, (v, j) => (v - clean[j]) / t);
     const candidate = Float32Array.from(x, (v, j) => v + dt * d[j]);

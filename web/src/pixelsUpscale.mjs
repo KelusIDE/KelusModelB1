@@ -73,3 +73,29 @@ export function rgbaOf(pixels, height, width) {
   }
   return out;
 }
+
+// Unsharp mask on RGBA bytes in place (like Pillow's UnsharpMask with threshold 2): pixel + amount * (pixel - gaussian blur).
+export function sharpenRgba(data, width, height, amount, sigma = 2) {
+  const radius = Math.max(1, Math.ceil(3 * sigma)), kernel = new Float32Array(2 * radius + 1);
+  let sum = 0;
+  for (let i = -radius; i <= radius; i++) sum += kernel[i + radius] = Math.exp(-(i * i) / (2 * sigma * sigma));
+  for (let i = 0; i < kernel.length; i++) kernel[i] /= sum;
+  const plane = width * height, row = new Float32Array(plane), blur = new Float32Array(plane);
+  for (let c = 0; c < 3; c++) {
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      let v = 0;
+      for (let k = -radius; k <= radius; k++) v += kernel[k + radius] * data[(y * width + Math.min(width - 1, Math.max(0, x + k))) * 4 + c];
+      row[y * width + x] = v;
+    }
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      let v = 0;
+      for (let k = -radius; k <= radius; k++) v += kernel[k + radius] * row[Math.min(height - 1, Math.max(0, y + k)) * width + x];
+      blur[y * width + x] = v;
+    }
+    for (let i = 0; i < plane; i++) {
+      const p = data[i * 4 + c], diff = p - blur[i];
+      if (Math.abs(diff) >= 2) data[i * 4 + c] = Math.max(0, Math.min(255, Math.round(p + amount * diff)));
+    }
+  }
+  return data;
+}

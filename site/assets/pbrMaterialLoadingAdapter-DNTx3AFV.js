@@ -1,0 +1,1 @@
+export{n as PBRMaterialLoadingAdapter}from"./BabylonViewer-D95QWewJ.js";

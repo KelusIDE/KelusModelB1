@@ -1,1 +1,0 @@
-export{u as PBRMaterial,d as RegisterPBRMaterial,f as RegisterPbrMaterial}from"./BabylonViewer-Dsv6-iXA.js";

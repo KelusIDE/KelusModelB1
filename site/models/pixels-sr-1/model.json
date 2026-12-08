@@ -28,5 +28,9 @@
     "pictures_seen": 3603936
   },
   "trained_from_scratch": true,
-  "data": "COCO 2017 train2017 photos"
+  "data": "COCO 2017 train2017 photos",
+  "unsharp": {
+    "amount": 0.4,
+    "sigma": 2
+  }
 }
