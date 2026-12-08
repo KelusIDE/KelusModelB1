@@ -76,7 +76,7 @@ The API has a separate release configuration: `kani-otter-4.12`, `cide-4.5`, `ka
 
 Also published: [Kani Multilingual 8](site/models/multilingual-8-v1/MODEL_CARD.md) (eight-language pilot), Kani Pixels v4 and the 1080p upscalers (pictures), and Kani Shape 1 and 2 (3D). All weights are on Hugging Face at [KelusInc/kani-models](https://huggingface.co/KelusInc/kani-models) under Apache-2.0.
 
-In training: **Kani 2B**, Otter 4.13 grown to 2.02 billion parameters on a Kaggle TPU ([kaggle/kani_2b](kaggle/kani_2b)). It has read 11.76B of its planned 30B tokens.
+In training: **Kani 2B**, Otter 4.13 grown to 2.02 billion parameters on a Kaggle TPU ([kaggle/kani_2b](kaggle/kani_2b)). It has read 11.76B of its planned 30B tokens; a preview snapshot is on Hugging Face at [kani-2b-preview](https://huggingface.co/KelusInc/kani-models/tree/main/kani-2b-preview).
 
 **Build on Kani:** add your own data, continue a model with the notebooks in [kaggle/](kaggle), test it with `python3 -m kelus.standard_eval`, and share it back on Hugging Face. Cide was made this way, from Otter 4.13's base.
 
