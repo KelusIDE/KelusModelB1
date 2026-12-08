@@ -1,0 +1,18 @@
+{
+  "id": "keluscorp/kani-pixels-broad-resume-v1",
+  "title": "Kani Pixels Broad Resume v1",
+  "code_file": "kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "keluscorp/kani-pixels-v3-parent"
+  ],
+  "kernel_sources": [
+    "keluscorp/kani-pixels-broad-v1"
+  ],
+  "competition_sources": []
+}

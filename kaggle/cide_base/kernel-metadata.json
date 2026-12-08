@@ -1,0 +1,12 @@
+{
+  "id": "keluscorp/kani-cide-base",
+  "title": "Kani Cide Base",
+  "code_file": "kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": ["keluscorp/kani-cide-base-code"],
+  "kernel_sources": ["keluscorp/kani-4-13"]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "hashtagpro/kani-aspectus",
+  "title": "Kani Aspectus",
+  "code_file": "kernel_train.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": false,
+  "dataset_sources": ["hashtagpro/kani-aspectus-code", "hashtagpro/kani-aspectus-openimages"],
+  "kernel_sources": ["hashtagpro/kani-aspectus-data", "hashtagpro/kani-aspectus"]
+}

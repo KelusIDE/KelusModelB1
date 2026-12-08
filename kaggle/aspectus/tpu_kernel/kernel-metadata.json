@@ -1,0 +1,25 @@
+{
+  "id": "hashtagpro/kani-aspectus-2",
+  "title": "Kani Aspectus 2",
+  "code_file": "kernel_tpu.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": true,
+  "enable_internet": false,
+  "dataset_sources": [
+    "hashtagpro/kani-aspectus-code",
+    "hashtagpro/kani-aspectus-openimages"
+  ],
+  "kernel_sources": [
+    "hashtagpro/kani-aspectus-data",
+    "hashtagpro/kani-aspectus-megalith1",
+    "hashtagpro/kani-aspectus-megalith2",
+    "hashtagpro/kani-aspectus-megalith3",
+    "hashtagpro/kani-aspectus-megalith4",
+    "hashtagpro/kani-aspectus-pd12m2",
+    "hashtagpro/kani-aspectus-pd12m3"
+  ],
+  "competition_sources": []
+}

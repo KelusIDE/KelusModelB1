@@ -1,10 +1,10 @@
 [
   {
     "id": "latest",
-    "label": "Kani Otter 4.12 · latest",
-    "checkpoint": "kani-otter-4-12-release",
+    "label": "Kani Otter 4.13 · latest",
+    "checkpoint": "kani-otter-4-13-release",
     "imageModel": "painter",
-    "export": "site/models/otter-4-12"
+    "export": "site/models/otter-4-13"
   },
   {
     "id": "big-v2",
@@ -15,9 +15,16 @@
   },
   {
     "id": "pixels",
-    "label": "Kani Otter 4.12 · latest + Pixels (experimental)",
-    "checkpoint": "kani-otter-4-12-release",
+    "label": "Kani Otter 4.13 · latest + Pixels (experimental)",
+    "checkpoint": "kani-otter-4-13-release",
     "imageModel": "pixels",
+    "export": "site/models/otter-4-13"
+  },
+  {
+    "id": "otter-4-12",
+    "label": "Kani Otter 4.12",
+    "checkpoint": "kani-otter-4-12-release",
+    "imageModel": "painter",
     "export": "site/models/otter-4-12"
   },
   {
@@ -79,10 +86,18 @@
   },
   {
     "id": "cide",
-    "label": "Cide 4.5 · experimental coding specialist",
-    "checkpoint": "cide-4-5-release",
+    "label": "Cide 5.1 · experimental coding specialist",
+    "checkpoint": "cide-5-1-release",
     "imageModel": "painter",
-    "export": "site/models/cide-4-5",
+    "export": "site/models/cide-5-1",
+    "cide": true
+  },
+  {
+    "id": "cide-5-1",
+    "label": "Cide 5.1 · experimental coding specialist",
+    "checkpoint": "cide-5-1-release",
+    "imageModel": "painter",
+    "export": "site/models/cide-5-1",
     "cide": true
   },
   {

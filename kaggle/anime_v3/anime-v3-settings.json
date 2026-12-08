@@ -1,0 +1,7 @@
+{
+  "steps": 800,
+  "lr": 3e-06,
+  "release_approved": false,
+  "max_training_minutes": 30,
+  "purpose": "Grounding and persona retention pilot; independent of overfit v2"
+}

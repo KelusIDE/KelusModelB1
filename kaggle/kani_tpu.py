@@ -10,6 +10,11 @@ process downloads and tokenizes while the TPU trains, in shards of `shard_steps`
 `share`; each shard is read in a shuffled order without repeats, then deleted. The next session, on either machine,
 starts at the files after the last one read (progress 'next_file').
 
+Models over a billion parameters (Kani 2B: 2048 wide, 40 layers) do not fit one chip with their optimizer, so their
+weights and Adam state are split across the 8 chips (each holds an eighth; a layer's weights are gathered only while
+it runs), and their checkpoint is two files: checkpoint.pt (weights, float32) and optimizer.pt (Adam's moments in
+bfloat16), which together stay under Kaggle's 20 GB output.
+
     python kani_tpu.py train --settings settings.json    # kani_advanced.py and the tokenizer sit beside it
 """
 import argparse
@@ -35,8 +40,12 @@ TPU_DEFAULTS = {
     'shard_steps': 250,      # training steps of text in each shard the feeder writes
     'shards_ahead': 4,       # the most shards tokenized ahead of training
     'remat': True,           # recompute attention in the backward pass instead of keeping it (saves most memory)
+    'remat_everything': None,  # keep only each layer's input and recompute the rest; None = for models over 1B parameters
     'require_tpu': True,     # stop at once when JAX finds no TPU, instead of training on the CPU for hours
+    'split_weights': None,   # split weights and Adam state across the chips; None = only for models over 1B parameters
 }
+BIG = 1_000_000_000
+COMPACT = 'kani-tpu-adam-bf16'
 BETAS, EPS = (0.9, 0.95), 1e-8
 
 
@@ -62,7 +71,7 @@ class Source:
         name = self.files[self.number % len(self.files)]
         print(f'feeder: reading {name}', flush=True)
         self.path = ka.fetch(self.source, name, self.folder)
-        self.batches = ka.parquet_texts(self.path, 500, self.source.get('column', 'text'))
+        self.batches = ka.parquet_texts(self.path, 500, self.source.get('column', 'text'), self.source.get('keep'))
 
     def take(self, count):
         parts, size = [self.rest], len(self.rest)
@@ -118,7 +127,29 @@ def feed(settings):
 
 # --- The model and its training step, in JAX.
 
-def build_steps(settings, mesh=None, dtype='bfloat16'):
+def parameter_count(settings, vocab):
+    w, layers = settings['width'], settings['layers']
+    return vocab * w + layers * (12 * w * w + 4 * w) + 2 * w
+
+
+def splits_weights(settings, vocab):
+    return settings['split_weights'] if settings['split_weights'] is not None else parameter_count(settings, vocab) > BIG
+
+
+def weight_specs(params, chips, split_weights):
+    """A PartitionSpec per parameter: split along its largest dimension that the chips divide (never the layer
+    dimension of a stacked block weight, which lax.scan walks), or whole on every chip."""
+    from jax.sharding import PartitionSpec
+    specs = {}
+    for name, value in params.items():
+        shape = np.shape(value)
+        dims = [d for d in range(1 if name.startswith('blocks.') else 0, len(shape)) if shape[d] % chips == 0]
+        best = max(dims, key=lambda d: shape[d], default=None) if split_weights else None
+        specs[name] = PartitionSpec(*[('data' if d == best else None) for d in range(len(shape))])
+    return specs
+
+
+def build_steps(settings, mesh=None, dtype='bfloat16', specs=None):
     """forward(params, ids) -> logits, train_step(state, xs, ys, lr) -> (state, loss, gradient norm) and
     eval_step(params, x, y, weights) -> the weighted sum of each sequence's mean loss.
 
@@ -162,8 +193,25 @@ def build_steps(settings, mesh=None, dtype='bfloat16'):
         up = jax.nn.gelu(linear(norm(x, p, 'norm2'), p['up.weight']).astype(wide), approximate=True)
         return x + linear(up, p['down.weight']).astype(wide)
 
+    def keep(z):
+        """Activations stay split by sequence across the chips, so split weights are gathered (not the batch)."""
+        if mesh is None or specs is None:
+            return z
+        return jax.lax.with_sharding_constraint(z, jax.sharding.NamedSharding(mesh, jax.sharding.PartitionSpec('data', *[None] * (z.ndim - 1))))
+
+    if specs is not None:
+        plain_block = block
+
+        def block(x, p):
+            return keep(plain_block(keep(x), p))
+
     if settings['remat']:
-        block = jax.checkpoint(block, policy=jax.checkpoint_policies.dots_with_no_batch_dims_saveable)
+        everything = settings.get('remat_everything')
+        if everything is None:
+            everything = specs is not None
+        # The matrix products' outputs are kept (only attention is recomputed), or for big models nothing is: a
+        # third more compute, a small fraction of the memory.
+        block = jax.checkpoint(block, policy=None if everything else jax.checkpoint_policies.dots_with_no_batch_dims_saveable)
 
     def forward(params, ids):
         x = params['token.weight'][ids]
@@ -184,7 +232,10 @@ def build_steps(settings, mesh=None, dtype='bfloat16'):
                 x, y = (jax.lax.with_sharding_constraint(z, jax.sharding.NamedSharding(mesh, jax.sharding.PartitionSpec('data', None)))
                         for z in (x, y))
             loss, grads = jax.value_and_grad(lambda p: token_losses(p, x, y).mean())(params)
-            return jax.tree_util.tree_map(jnp.add, total, grads), loss
+            total = jax.tree_util.tree_map(jnp.add, total, grads)
+            if specs is not None:  # gradients are summed into the same split as the weights
+                total = {name: jax.lax.with_sharding_constraint(g, jax.sharding.NamedSharding(mesh, specs[name])) for name, g in total.items()}
+            return total, loss
 
         grads, losses = jax.lax.scan(micro, jax.tree_util.tree_map(jnp.zeros_like, params), (xs, ys))
         grads = jax.tree_util.tree_map(lambda g: g / xs.shape[0], grads)
@@ -292,6 +343,99 @@ def save_checkpoint(settings, net, opt, scaler, progress):
     (run / 'progress.json').write_text(json.dumps(progress, indent=1))
 
 
+def device_state(settings, tokenizer, checkpoint, put):
+    """A big run's state straight onto the chips, one weight at a time (the host never holds it all twice): weights
+    from checkpoint.pt, Adam's moments from optimizer.pt beside it, or zeros for a run grown without an optimizer.
+    `put(name, kind, array)` places one stacked array. Returns (state, scaler, progress)."""
+    import torch
+    state = torch.load(checkpoint, map_location='cpu', weights_only=True, mmap=True)
+    for key in ('width', 'layers', 'heads', 'context'):
+        if state['settings'][key] != settings[key]:
+            raise SystemExit(f'{checkpoint} has {key}={state["settings"][key]}; keep the model settings or use a new run_dir')
+    if state['net']['token.weight'].shape[0] != tokenizer.vocab_size:
+        raise SystemExit(f'{checkpoint} has a {state["net"]["token.weight"].shape[0]:,}-token vocabulary, the tokenizer {tokenizer.vocab_size:,}')
+    opt = state['opt']
+    if isinstance(opt, dict) and opt.get('format') == COMPACT:
+        moments = torch.load(Path(checkpoint).parent / 'optimizer.pt', map_location='cpu', weights_only=True, mmap=True)
+        count = float(moments['count'])
+    elif opt is None:
+        moments, count = None, 0.0
+    else:
+        raise SystemExit(f'{checkpoint} holds a PyTorch optimizer: continue it with split_weights False')
+    layers = settings['layers']
+    names = list(state['net'])
+    groups = {name for name in names if not name.startswith('blocks.')} | {'blocks.' + n.split('.', 2)[2] for n in names if n.startswith('blocks.')}
+
+    def array(table, name):
+        parts = [table[f'blocks.{i}.{name[len("blocks."):]}'] for i in range(layers)] if name.startswith('blocks.') else [table[name]]
+        out = np.stack([t.float().numpy() for t in parts]) if name.startswith('blocks.') else parts[0].float().numpy()
+        return out
+
+    out = {'params': {}, 'm': {}, 'v': {}}
+    for name in sorted(groups):
+        value = array(state['net'], name)
+        out['params'][name] = put(name, 'params', value)
+        for kind in ('m', 'v'):
+            out[kind][name] = put(name, kind, array(moments[kind], name) if moments else np.zeros_like(value))
+        del value
+    out['count'] = np.float32(count)
+    return out, state['scaler'] or {}, state['progress']
+
+
+def save_compact(settings, state, scaler, progress):
+    """checkpoint.pt (weights in float32, PyTorch names, so kani_advanced.py exports and samples it) and optimizer.pt
+    (Adam's moments in bfloat16), written one weight at a time. When the disk cannot hold both pairs, the old pair goes
+    first (the attached input still has the last session's)."""
+    import jax
+    import torch
+    run = Path(settings['run_dir'])
+    size = sum(int(np.prod(value.shape)) for value in state['params'].values()) * 8
+    for old in (run / 'optimizer.pt', run / 'checkpoint.pt'):
+        if old.exists() and shutil.disk_usage(run).free < size * 1.05:
+            old.unlink()
+
+    def layers_of(tree, kind):
+        table = {}
+        for name, value in tree.items():
+            host = np.asarray(jax.device_get(value), dtype=np.float32)
+            convert = (lambda a: torch.from_numpy(np.array(a))) if kind == 'params' else (lambda a: torch.from_numpy(np.array(a)).to(torch.bfloat16))
+            if name.startswith('blocks.'):
+                for i, layer in enumerate(host):
+                    table[f'blocks.{i}.{name[len("blocks."):]}'] = convert(layer)
+            else:
+                table[name] = convert(host)
+            del host
+        return table
+
+    torch.save({'count': float(jax.device_get(state['count'])), 'm': layers_of(state['m'], 'm'), 'v': layers_of(state['v'], 'v')},
+               run / 'optimizer.tmp')
+    torch.save({'net': layers_of(state['params'], 'params'), 'opt': {'format': COMPACT, 'file': 'optimizer.pt'}, 'scaler': scaler,
+                'progress': progress, 'settings': settings}, run / 'checkpoint.tmp')
+    (run / 'optimizer.tmp').replace(run / 'optimizer.pt')
+    (run / 'checkpoint.tmp').replace(run / 'checkpoint.pt')
+    (run / 'progress.json').write_text(json.dumps(progress, indent=1))
+
+
+def sample(forward, params, tokenizer, prompts, put_rows, chips, tokens=60, temperature=0.8, top_k=40, seed=0, length=128):
+    """kani_advanced.generate's sampling (temperature, top-k), with the model on the chips: all prompts at once, each
+    padded to `length` (the model is causal, so padding after a prompt changes nothing before it)."""
+    rng = np.random.default_rng(seed)
+    tokens = min(tokens, length // 2)
+    rows = [tokenizer.encode(prompt)[-(length - tokens):] for prompt in prompts]
+    count = len(rows) + (-len(rows) % chips)
+    for _ in range(tokens):
+        batch = np.zeros((count, length), dtype=np.int32)
+        for i, row in enumerate(rows):
+            batch[i, :len(row)] = row
+        logits = np.asarray(forward(params, put_rows(batch)), dtype=np.float64)
+        for i, row in enumerate(rows):
+            last = logits[i, len(row) - 1] / temperature
+            keep = np.argsort(last)[-top_k:]
+            chances = np.exp(last[keep] - last[keep].max())
+            row.append(int(rng.choice(keep, p=chances / chances.sum())))
+    return {prompt: tokenizer.decode(row) for prompt, row in zip(prompts, rows)}
+
+
 # --- Training.
 
 def train(settings):
@@ -330,7 +474,14 @@ def train(settings):
     elif settings['decontaminate']:
         raise SystemExit('decontaminate is on but no contamination.npy was found: attach the dataset that holds it '
                          '(made by "kani_advanced.py grams") beside the checkpoint.')
-    net, opt, scaler, progress = restore(settings, tokenizer, checkpoint)
+    big = splits_weights(settings, tokenizer.vocab_size)
+    if big and not checkpoint:
+        raise SystemExit('A model this big starts from a grown checkpoint ("kani_advanced.py grow"), never from zero here.')
+    if big:
+        net = opt = None
+        progress = json.loads((Path(checkpoint).parent / 'progress.json').read_text())
+    else:
+        net, opt, scaler, progress = restore(settings, tokenizer, checkpoint)
     session = progress['session']
 
     # Where this session's text starts. A session this trainer began and was cut off resumes at its next unread
@@ -361,11 +512,28 @@ def train(settings):
         order = np.random.default_rng([settings['seed'], session, index]).permutation(settings['shard_steps'] * sequences)
         return tokens, order, json.loads((data / f'shard-{index:05d}.json').read_text()), waited
 
-    forward, train_step, eval_step = build_steps(settings, mesh)
-    step_fn = jax.jit(train_step, donate_argnums=0, out_shardings=(replicated, replicated, replicated))
+    # Each weight (and its two Adam moments) whole on every chip, or split across them (big models).
+    if big:
+        layout = {}
+
+        def put(name, kind, value):
+            if name not in layout:
+                layout[name] = weight_specs({name: value}, len(devices), True)[name]
+            return jax.device_put(value, NamedSharding(mesh, layout[name]))
+        state, scaler, _ = device_state(settings, tokenizer, checkpoint, put)  # progress was read above (progress.json beside it)
+        specs = layout
+    else:
+        host = to_jax_state(net, opt)
+        specs = weight_specs(host['params'], len(devices), False)
+        state = jax.device_put(host, replicated)
+        del host
+    shardings = {'params': {n: NamedSharding(mesh, sp) for n, sp in specs.items()}, 'count': replicated}
+    shardings['m'] = shardings['v'] = shardings['params']
+    forward, train_step, eval_step = build_steps(settings, mesh, specs=specs if big else None)
+    step_fn = jax.jit(train_step, donate_argnums=0, out_shardings=(shardings, replicated, replicated))
     eval_fn = jax.jit(eval_step, out_shardings=replicated)
-    state = jax.device_put(to_jax_state(net, opt), replicated)
-    print(json.dumps({'parameters': sum(p.numel() for p in net.parameters()), 'machine': machine, 'session': session,
+    count_parameters = sum(int(np.prod(v.shape)) for v in state['params'].values())
+    print(json.dumps({'parameters': count_parameters, 'weights_split': big, 'machine': machine, 'session': session,
                       'step': progress['step'], 'tokens_seen': progress['tokens_seen'], 'tokens_per_step': settings['batch_tokens'],
                       'accumulate': accumulate, 'resumed_at_shard': first_shard if resumed else None}), flush=True)
 
@@ -387,8 +555,11 @@ def train(settings):
         return float(total) / len(starts)
 
     def save(state):
-        from_jax_state(net, opt, jax.device_get(state))
-        save_checkpoint(settings, net, opt, scaler, progress)
+        if big:
+            save_compact(settings, state, scaler, progress)
+        else:
+            from_jax_state(net, opt, jax.device_get(state))
+            save_checkpoint(settings, net, opt, scaler, progress)
 
     index, (tokens, order, meta, waited) = first_shard, open_shard(first_shard)
     budget, last_checkpoint, stopping = settings['hours'] * 3600, time.time(), False
@@ -437,12 +608,19 @@ def train(settings):
     progress.pop('feed')
     progress['session'] += 1
     save(state)
-    ka.export(net, settings, tokenizer, progress, run / 'kani-advanced.npz')
+    if not big:  # a big model's npz is made on the Mac from checkpoint.pt (Kaggle keeps 20 GB of output)
+        ka.export(net, settings, tokenizer, progress, run / 'kani-advanced.npz')
     complete = progress['tokens_seen'] >= settings['target_tokens']
     (run / 'status.json').write_text(json.dumps({'step': progress['step'], 'tokens_seen': progress['tokens_seen'],
                                                  'validation_loss': validation_loss, 'state': 'complete' if complete else 'stopped'}))
-    net.eval()
-    samples = {prompt: ka.generate(net, tokenizer, prompt) for prompt in (ka.PROMPTS_MULTILINGUAL if tokenizer.version == 3 else ka.PROMPTS)}
+    prompts = ka.PROMPTS_MULTILINGUAL if tokenizer.version == 3 else ka.PROMPTS
+    if big:
+        forward_fn = jax.jit(forward, out_shardings=replicated)
+        samples = sample(forward_fn, state['params'], tokenizer, prompts, lambda batch: jax.device_put(batch, rows), len(devices),
+                         length=min(128, context))
+    else:
+        net.eval()
+        samples = {prompt: ka.generate(net, tokenizer, prompt) for prompt in prompts}
     (run / 'samples.json').write_text(json.dumps(samples, indent=1, ensure_ascii=False))
     for text in samples.values():
         print(f'--- {text}', flush=True)

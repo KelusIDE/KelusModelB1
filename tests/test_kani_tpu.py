@@ -221,6 +221,128 @@ class KaniTpuTests(unittest.TestCase):
         out = self.script('kani_advanced.py', 'train', '--settings', settings)
         self.assertIn(f'resumed from {run}/checkpoint.pt: session 2, step {tpu["step"]:,}', out)
 
+    def test_growing_wider_and_deeper_keeps_the_model(self):
+        """Kani 2B's start: Otter 4.13 widened 2x (HyperCloning) and deepened (block copies) gives the same logits; the
+        copies then grow apart in training instead of staying copies."""
+        import torch
+        import torch.nn.functional as F
+        ka = self.ka
+        torch.manual_seed(0)
+        small = {**ka.DEFAULTS, 'width': 32, 'layers': 3, 'heads': 2, 'context': 32, 'run_dir': str(self.root / 'base')}
+        net = ka.build(small, 400)
+        with torch.no_grad():
+            for p in net.parameters():
+                p.add_(torch.randn_like(p) * 0.05)
+        ka.export(net, small, self.tokenizer, {'step': 3, 'tokens_seen': 99, 'session': 1}, self.root / 'base.npz')
+        ids = torch.randint(0, 400, (2, 24))
+        with torch.no_grad():
+            want = net(ids)
+        big = {**small, 'width': 64, 'heads': 4, 'layers': 5, 'run_dir': str(self.root / 'big')}
+        grown = ka.grow(big, self.root / 'base.npz', {'step': 3, 'tokens_seen': 99, 'session': 1})
+        with torch.no_grad():
+            np.testing.assert_allclose(grown(ids).numpy(), want.numpy(), atol=1e-5)
+        saved = torch.load(self.root / 'big/checkpoint.pt', weights_only=True)
+        self.assertIsNone(saved['opt'])
+        self.assertEqual(saved['progress']['rewarm_from'], 99)
+        self.assertEqual(saved['progress']['grown_from']['widened'], 2)
+        self.assertEqual(saved['progress']['grown_from']['copied_blocks'], [1, 2])  # 3 -> 5: evenly spaced copies
+        with self.assertRaises(SystemExit):  # widening must keep each head's width
+            ka.grow({**big, 'heads': 2}, self.root / 'base.npz', {'step': 3, 'tokens_seen': 99, 'session': 1})
+        opt = torch.optim.AdamW(grown.parameters(), lr=1e-3)
+        for _ in range(5):
+            batch = torch.randint(0, 400, (4, 25))
+            F.cross_entropy(grown(batch[:, :-1]).flatten(0, 1), batch[:, 1:].flatten()).backward()
+            opt.step()
+            opt.zero_grad()
+        token = grown.token.weight.detach()
+        self.assertGreater(float((token[:, :32] - token[:, 32:]).abs().max()), 1e-4)
+
+    def test_split_weights_train_like_whole_weights(self):
+        """The same steps with the weights and Adam state split across 8 chips as with whole copies on every chip."""
+        code = """
+import sys, json
+import numpy as np
+sys.path.insert(0, sys.argv[1])
+import jax, kani_advanced as ka, kani_tpu as kt
+from jax.sharding import Mesh, NamedSharding, PartitionSpec as P
+settings = {**ka.DEFAULTS, **kt.TPU_DEFAULTS, 'width': 32, 'layers': 2, 'heads': 4, 'context': 16}
+import torch
+torch.manual_seed(0)
+net = ka.build(settings, 400)
+host = kt.to_jax_state(net, kt.optimizer(net, settings))
+mesh = Mesh(np.array(jax.devices()), ('data',))
+ids = np.random.default_rng(0).integers(0, 400, size=(2, 8, 17))
+results = []
+for split in (False, True):
+    specs = kt.weight_specs(host['params'], 8, split)
+    shard = {n: NamedSharding(mesh, sp) for n, sp in specs.items()}
+    state = {'params': {n: jax.device_put(v, shard[n]) for n, v in host['params'].items()},
+             'm': {n: jax.device_put(v, shard[n]) for n, v in host['m'].items()},
+             'v': {n: jax.device_put(v, shard[n]) for n, v in host['v'].items()}, 'count': host['count']}
+    _, step, _ = kt.build_steps(settings, mesh, dtype='float32', specs=specs if split else None)
+    step = jax.jit(step)
+    xs = jax.device_put(ids[..., :-1], NamedSharding(mesh, P(None, 'data', None)))
+    ys = jax.device_put(ids[..., 1:], NamedSharding(mesh, P(None, 'data', None)))
+    for lr in (1e-2, 3e-3):
+        state, loss, norm = step(state, xs, ys, np.float32(lr))
+    if split:
+        assert tuple(state['params']['blocks.up.weight'].sharding.spec)[:2] == (None, 'data'), state['params']['blocks.up.weight'].sharding
+        assert len(state['m']['token.weight'].addressable_shards[0].data) == 400 // 8
+    results.append({n: np.asarray(v) for n, v in state['params'].items()})
+worst = max(float(np.abs(results[0][n] - results[1][n]).max()) for n in results[0])
+print(json.dumps({'worst': worst}))
+"""
+        script = self.root / 'split_check.py'
+        script.write_text(code)
+        env = {**os.environ, 'JAX_PLATFORMS': 'cpu', 'XLA_FLAGS': '--xla_force_host_platform_device_count=8'}
+        result = subprocess.run([sys.executable, str(script), str(KAGGLE)], env=env, capture_output=True, text=True, timeout=600)
+        self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+        self.assertLess(json.loads(result.stdout.strip().splitlines()[-1])['worst'], 1e-5)
+
+    def test_a_big_run_splits_its_weights_and_resumes(self):
+        """A grown run with split weights: two-file checkpoints (float32 weights, bfloat16 Adam), samples made on the
+        chips, no npz, and a second session that resumes its weights, Adam state and text."""
+        import torch
+        settings = self.settings()
+        self.script('kani_advanced.py', 'prepare', '--settings', settings)
+        self.script('kani_advanced.py', 'train', '--settings', settings)
+        base_run = self.root / 'run/kani-advanced'
+        progress = base_run / 'progress.json'
+        big = self.settings(run_dir=str(self.root / 'run/kani-2b'), width=64, heads=4, layers=3, split_weights=True,
+                            data_dir=str(self.root / 'data2b'))
+        out = self.script('kani_advanced.py', 'grow', '--settings', big, '--base', str(base_run / 'kani-advanced.npz'), '--progress', str(progress))
+        self.assertIn('grew', out)
+        start = json.loads(progress.read_text())
+        big = self.settings(run_dir=str(self.root / 'run/kani-2b'), width=64, heads=4, layers=3, split_weights=True,
+                            data_dir=str(self.root / 'data2b'), target_tokens=start['tokens_seen'] + 5 * 256, hours=1.0)
+        out = self.script('kani_tpu.py', 'train', '--settings', big)
+        self.assertIn('"weights_split": true', out)
+        self.assertIn('target reached', out)
+        run = self.root / 'run/kani-2b'
+        first = json.loads((run / 'progress.json').read_text())
+        self.assertEqual(first['step'], start['step'] + 5)
+        self.assertFalse((run / 'kani-advanced.npz').exists())
+        saved = torch.load(run / 'checkpoint.pt', weights_only=True)
+        self.assertEqual(saved['opt']['format'], self.kt.COMPACT)
+        self.assertEqual(saved['net']['blocks.2.up.weight'].dtype, torch.float32)
+        moments = torch.load(run / 'optimizer.pt', weights_only=True)
+        self.assertEqual(moments['count'], 5.0)
+        self.assertEqual(moments['v']['blocks.0.q.weight'].dtype, torch.bfloat16)
+        self.assertGreater(float(moments['v']['blocks.0.q.weight'].float().abs().max()), 0)
+        self.assertEqual(sorted(json.loads((run / 'samples.json').read_text())), sorted(self.ka.PROMPTS))
+        big = self.settings(run_dir=str(self.root / 'run/kani-2b'), width=64, heads=4, layers=3, split_weights=True,
+                            data_dir=str(self.root / 'data2b'), target_tokens=first['tokens_seen'] + 3 * 256, hours=1.0)
+        out = self.script('kani_tpu.py', 'train', '--settings', big)
+        second = json.loads((run / 'progress.json').read_text())
+        self.assertEqual((second['session'], second['step']), (first['session'] + 1, first['step'] + 3))
+        self.assertEqual(torch.load(run / 'optimizer.pt', weights_only=True)['count'], 8.0)
+        self.assertGreaterEqual(second['next_file'][self.sources[0]['local']], first['next_file'][self.sources[0]['local']])
+        # kani_advanced.py exports the big model on the Mac from checkpoint.pt alone.
+        out = self.script('kani_advanced.py', 'export', '--settings', big)
+        from kelus.model import Model
+        model, header, _ = Model.load(run / 'kani-advanced.npz')
+        self.assertEqual((header['config']['width'], header['config']['layers']), (64, 3))
+
 
 if __name__ == '__main__':
     unittest.main()

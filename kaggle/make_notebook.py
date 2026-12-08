@@ -431,12 +431,25 @@ Simplified and Traditional Chinese. Still **from scratch**, with no pretrained w
 - **Text per session:** 40% English (FineWeb-Edu, Cosmopedia v2) and 7.5% of each other language (FineWeb-2), every
   document checked to be in its language's script. Validation holds out text in every language.
 
-## Every session
+## Plan: three sessions on Kaggle's free 30 GPU hours
 
-**Add Input** with the run's latest checkpoint: this notebook's own latest output, or a dataset with the
-`kani-multilingual` folder (checkpoint.pt and progress.json) downloaded from Modal. Then **Save & Run All**.
-Settings: **GPU T4 x2** and **Internet on**. `continue_from_previous` is True: with no checkpoint attached it stops
-within a minute instead of training from zero.
+The run stopped on Modal at 2.66B tokens (validation loss 3.34; Korean, Japanese and Chinese still loop). Each Kaggle
+session trains 8.5 hours (about 0.45B tokens on T4 x2) on one new file per language; three reach about 4.0B, where
+the learning rate has wound down (`target_tokens`). Then the Mac chat-tunes it.
+
+## First session
+
+1. **Add Input → Datasets →** a new dataset made from the `kani-multilingual` folder in
+   `~/Downloads/kani-multilingual-kaggle` (`checkpoint.pt` and `progress.json`, downloaded from Modal).
+   Attach **only** that: never Otter 4.13's dataset or notebook output here.
+2. **Settings → Accelerator → GPU T4 x2**, and **Internet on**.
+3. **Save Version → Save & Run All (Commit).** You can close the tab. About 9.5 hours.
+
+## Every next session
+
+**Add Input → Your Work → Notebooks →** this notebook (its latest version), then **Save & Run All**. It continues
+from the attached `kani-multilingual` folder with the most tokens. `continue_from_previous` is True: with no
+checkpoint attached it stops within a minute instead of training from zero.
 
 ## Output
 
@@ -452,8 +465,9 @@ SETTINGS = {
     'layers': 16,
     'heads': 16,
     'context': 1024,
-    'target_tokens': 4_500_000_000,  # the whole run; the learning rate winds down over the last 20%
-    'hours': 10.0,                   # training time per session (Kaggle stops sessions at 12 hours)
+    'target_tokens': 4_000_000_000,  # the whole run (2.66B on Modal + three Kaggle sessions); the learning rate winds down over the last 20%
+    'hours': 8.5,                    # training time per session: three sessions fit Kaggle's 30 GPU hours a week
+    'session_tokens': 700_000_000,   # text prepared per session (about 0.45B are trained); less tokenizing than 1.2B
     'micro_batch': 4,                # sequences per GPU at once; lower it if you see "CUDA out of memory"
     'continue_from_previous': True,  # stop at once when the run's checkpoint is not attached
     'sources': [  # 40% English, 7.5% of each other language; FineWeb-2 documents are kept only in their script
@@ -597,9 +611,9 @@ memory at the start, set `tpu_micro_batch` to 4.
 ''')
 
 
-def tpu_cells():
+def tpu_cells(intro=None, base_settings=None):
     """The step 1 notebook for a TPU: its settings, tokenizer and data, with kani_tpu.py training."""
-    settings = (RUNG1_SETTINGS
+    settings = ((base_settings or RUNG1_SETTINGS)
                 .replace("    'session_tokens': 700_000_000,    # a little more than one session trains on, so no window repeats much\n", '')
                 .replace("    'hours': 10.0,                    # training time per session (Kaggle stops sessions at 12 hours)",
                          "    'hours': 8.0,                     # the whole session (Kaggle stops TPU sessions at 9 hours)")
@@ -608,7 +622,7 @@ def tpu_cells():
                          "    'micro_batch': 4,                 # the GPU notebook's: the validation windows follow it, so both report the same loss"))
     assert "'tpu_micro_batch'" in settings and "'hours': 8.0" in settings and 'session_tokens' not in settings
     return [
-        TPU_INTRO,
+        intro or TPU_INTRO,
         code(settings),
         code('''
 import importlib.util, subprocess, sys, urllib.request
@@ -652,6 +666,175 @@ if not Path('kani-advanced/samples.json').exists():
     ]
 
 
+# Otter 4.13: the 306M model Daytona grew from the 3.96B base (training-runs/otter-4-13/ holds its start), from 9.24B to 11.7B.
+OTTER_413_SETTINGS = (RUNG1_SETTINGS
+                      .replace("    'layers': 16,\n", "    'layers': 24,\n")
+                      .replace("    'target_tokens': 10_000_000_000,  # the learning rate stays up until 8B, then winds down to 10B\n",
+                               "    'target_tokens': 11_700_000_000,  # the learning rate stays up until 9.7B, then winds down to 11.7B\n"
+                               "    'batch_tokens': 524_288, 'lr': 3e-4, 'min_lr_ratio': 0.1, 'decay_fraction': 0.17, 'rewarm_tokens': 100_000_000,\n")
+                      .replace("`offset` starts after the files the RunPod session (session 3) read", "the checkpoint's own file cursor decides where text starts; these offsets are unused"))
+assert "'layers': 24" in OTTER_413_SETTINGS and "'batch_tokens': 524_288" in OTTER_413_SETTINGS
+
+OTTER_413_STEPS = '''
+## Every session
+
+1. **Add Input**: the dataset with Otter 4.13's start (`checkpoint.pt`, `progress.json`), the older dataset that holds
+   `contamination.npy`, and once a session has finished, this notebook's latest output (**Your Work → Notebooks**).
+   Whatever is attached, the checkpoint that has seen the most tokens wins.
+2. **Settings → Accelerator → %s**, and **Internet on**.
+3. **Save Version → Save & Run All (Commit).** You can close the tab.
+
+Never run this notebook and its other version at the same time: Kani would split into two different models. Send the
+first status lines back: `tokens_per_second` is the number that decides how big Kani can get.
+
+## Output
+
+- `kani-advanced/kani-advanced.npz`: the model, in Kani's checkpoint format. Download it for chat tuning on the Mac.
+- `kani-advanced/checkpoint.pt`, `progress.json`, `contamination.npy`: for continuing, on either notebook
+'''
+
+OTTER_413_TPU_INTRO = markdown('''
+# Kani Otter 4.13 base (TPU)
+
+Finishes the 306M Kani (24 layers, from scratch, no pretrained weights): from 9.24B tokens to 11.7B of English-heavy
+text, with the test sets filtered out, on Kaggle's **TPU v5e-8**. Its speed has never been measured, so this first
+session also decides whether a bigger Kani is possible here. If XLA runs out of memory at the start, set
+`tpu_micro_batch` to 2.
+''' + OTTER_413_STEPS % 'TPU v5e-8')
+
+OTTER_413_GPU_INTRO = markdown('''
+# Kani Otter 4.13 base (T4)
+
+The same run as `kani-otter-4-13-tpu.ipynb`, for when the TPU queue is too long: about 0.4B tokens a session on two
+T4s, so about 6 sessions from 9.24B to 11.7B. If you see "CUDA out of memory", set `micro_batch` to 2.
+''' + OTTER_413_STEPS % 'GPU T4 x2')
+
+
+def otter_413_tpu_cells():
+    """The TPU notebook with Otter 4.13's introduction and settings. 24 layers at 8 sequences a chip leaves too little of 16 GB."""
+    cells = tpu_cells(OTTER_413_TPU_INTRO, OTTER_413_SETTINGS)
+    text = ''.join(cells[1]['source'])
+    old = "'tpu_micro_batch': 8,             # sequences per TPU chip at once; set 4 if XLA runs out of memory"
+    assert old in text
+    cells[1] = code(text.replace(old, "'tpu_micro_batch': 4,             # sequences per TPU chip at once; set 2 if XLA runs out of memory"))
+    return cells
+
+
+def otter_413_gpu_cells():
+    """The step 1 GPU notebook with Otter 4.13's introduction and settings."""
+    cells = rung1_cells()
+    assert cells[0] is RUNG1_INTRO
+    settings = [i for i, cell in enumerate(cells) if 'SETTINGS = {' in ''.join(cell['source'])]
+    assert len(settings) == 1
+    cells[0], cells[settings[0]] = OTTER_413_GPU_INTRO, code(OTTER_413_SETTINGS)
+    return cells
+
+
+CIDE_INSTRUCT = (HERE / 'cide_instruct.py').read_text(encoding='utf-8')
+
+CIDE_48_INTRO = markdown('''
+# Cide 4.8 (T4)
+
+Cide 4.7 tuned on modern, animated websites (gradients, motion, scroll reveals, glass cards; ~4,000 designs written from
+scratch by `data/make_modern_sites.py`), with replies that say the kind of site before its name. Same recipe as the
+Mac's `training-runs/cide-4-8.sh`: 6,000 steps on cide-v17 (20,000 conversations), 4,096-token window, batch 2, learning
+rate 3e-5. The model and trainer are `kaggle/kani_advanced.py` and `kaggle/cide_instruct.py`, checked on the Mac
+against kelus (same logits, same training windows). No pretrained weights; Cide's own checkpoint only.
+
+## Once
+
+1. **Datasets → New Dataset**: upload both files from `~/Downloads/cide-4-8-kaggle/` on the Mac
+   (`parent.npz` = Cide 4.7, 823 MB; `cide-v17-tokens.npz` = the training text as Cide's tokens, 14 MB).
+2. In this notebook: **Add Input** → that dataset.
+3. **Settings → Accelerator → GPU T4 x2** (one GPU is used). Internet can stay off.
+4. **Save Version → Save & Run All (Commit).** You can close the tab. Its speed on a T4 has not been measured yet:
+   the log shows `tokens_per_second` and `eta_minutes` every 50 steps.
+
+If Kaggle stops it first (`"state": "stopped"`), add this notebook's output as an input too and commit again: it
+continues from `checkpoint.pt`. Never train Cide 4.8 on the Mac at the same time.
+
+## Output (`cide-4-8/`)
+
+- `s3000.npz`, `s6000.npz`: download both into `KelusModelB1/training-runs/cide-4-8-eval/`, then on the Mac run
+  `zsh training-runs/cide-4-8.sh`: it sees them, skips training and runs every Cide test.
+- `best.npz` (lowest validation loss; not what the tests pick), `checkpoint.pt` (for continuing), `log.jsonl`
+''')
+
+
+def cide_48_cells():
+    return [
+        CIDE_48_INTRO,
+        markdown('The model (`kaggle/kani_advanced.py`) and the trainer (`kaggle/cide_instruct.py`) from the KelusModelB1 repository.'),
+        code('%%writefile kani_advanced.py\n' + ADVANCED),
+        code('%%writefile cide_instruct.py\n' + CIDE_INSTRUCT),
+        markdown('''
+## Train
+
+A line every 50 steps (`train_loss`, `tokens_per_second`, `eta_minutes`) and a validation line every 1,000.
+`validation_loss` starts near 1.2 and should go down.
+'''),
+        code('!python -u cide_instruct.py train --input /kaggle/input --run /kaggle/working/cide-4-8'),
+        code('''
+import json, os
+status = json.load(open('/kaggle/working/cide-4-8/status.json'))
+print(json.dumps(status, indent=2))
+print(sorted(os.listdir('/kaggle/working/cide-4-8')))
+if status.get('state') != 'done':
+    raise RuntimeError('Not finished: read the lines above. A "stopped" run continues when this output is attached and the notebook runs again.')
+'''),
+    ]
+
+
+CIDE_49_INTRO = markdown('''
+# Cide 4.9 (T4): React
+
+Cide 4.8 tuned on React: landing pages as `App.jsx` + `App.css`, about 40 widgets and animated effects (a fifth in
+TypeScript), follow-ups, HTML-to-React conversions and short React answers, all written from scratch by
+`data/make_react.py` (8,700 code blocks parsed by esbuild, TypeScript samples type-checked), plus 14,000 rows of what
+Cide 4.8 already knew, with more Python than before (Cide 4.8's Python quality slipped). cide-v18 = 21,977 conversations;
+6,000 steps, 4,096-token window, batch 2, learning rate 3e-5,
+the same trainer that made Cide 4.8 here. No pretrained weights; Cide's own checkpoint only.
+
+## Once
+
+1. **Datasets → New Dataset**: upload both files from `~/Downloads/cide-4-9-kaggle/` on the Mac
+   (`parent.npz` = Cide 4.8, 823 MB; `cide-v18-tokens.npz` = the training text as Cide's tokens, 17 MB).
+2. In this notebook: **Add Input** → that dataset. If the Cide 4.8 dataset is attached too, that is fine: the trainer
+   takes `cide-v18-tokens.npz` and the parent it was packed for.
+3. **Settings → Accelerator → GPU T4 x2** (one GPU is used). Internet can stay off.
+4. **Save Version → Save & Run All (Commit).** Cide 4.8 took 59 minutes on a T4; this is the same length.
+
+If Kaggle stops it first (`"state": "stopped"`), add this notebook's output as an input too and commit again: it
+continues from `cide-4-9/checkpoint.pt`.
+
+## Output (`cide-4-9/`)
+
+- `s3000.npz`, `s6000.npz`: download into `KelusModelB1/training-runs/cide-4-9-eval/` (a browser may name them
+  `.zip`; that is fine), then on the Mac run `zsh training-runs/cide-4-9.sh`: the React test and every Cide test.
+- `log.jsonl` (validation losses), `best.npz`, `checkpoint.pt` (only for continuing)
+''')
+
+
+def cide_49_cells():
+    cells = cide_48_cells()
+    cells[0] = CIDE_49_INTRO
+    cells[4] = markdown('''
+## Train
+
+A line every 50 steps (`train_loss`, `tokens_per_second`, `eta_minutes`) and a validation line every 1,000.
+'''.strip())
+    cells[5] = code('!python -u cide_instruct.py train --input /kaggle/input --run /kaggle/working/cide-4-9 --tokens cide-v18-tokens.npz')
+    cells[6] = code('''
+import json, os
+status = json.load(open('/kaggle/working/cide-4-9/status.json'))
+print(json.dumps(status, indent=2))
+print(sorted(os.listdir('/kaggle/working/cide-4-9')))
+if status.get('state') != 'done':
+    raise RuntimeError('Not finished: read the lines above. A "stopped" run continues when this output is attached and the notebook runs again.')
+''')
+    return cells
+
+
 def write(name, cells, metadata):
     notebook = {'cells': cells, 'nbformat': 4, 'nbformat_minor': 4,
                 'metadata': {'kernelspec': {'display_name': 'Python 3', 'language': 'python', 'name': 'python3'},
@@ -671,3 +854,11 @@ write('kani-gpt3-step1.ipynb', rung1_cells(), {'kaggle': {'accelerator': 'nvidia
                                                           'isInternetEnabled': True, 'language': 'python', 'sourceType': 'notebook'}})
 write('kani-gpt3-tpu.ipynb', tpu_cells(), {'kaggle': {'isGpuEnabled': False, 'isInternetEnabled': True, 'language': 'python',
                                                       'sourceType': 'notebook'}})
+write('kani-otter-4-13-tpu.ipynb', otter_413_tpu_cells(), {'kaggle': {'isGpuEnabled': False, 'isInternetEnabled': True, 'language': 'python',
+                                                                      'sourceType': 'notebook'}})
+write('kani-otter-4-13.ipynb', otter_413_gpu_cells(), {'kaggle': {'accelerator': 'nvidiaTeslaT4', 'isGpuEnabled': True,
+                                                                  'isInternetEnabled': True, 'language': 'python', 'sourceType': 'notebook'}})
+write('cide-4-8.ipynb', cide_48_cells(), {'kaggle': {'accelerator': 'nvidiaTeslaT4', 'isGpuEnabled': True,
+                                                     'isInternetEnabled': False, 'language': 'python', 'sourceType': 'notebook'}})
+write('cide-4-9.ipynb', cide_49_cells(), {'kaggle': {'accelerator': 'nvidiaTeslaT4', 'isGpuEnabled': True,
+                                                     'isInternetEnabled': False, 'language': 'python', 'sourceType': 'notebook'}})

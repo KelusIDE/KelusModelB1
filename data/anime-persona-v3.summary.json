@@ -1,0 +1,13 @@
+{
+  "rows": 3498,
+  "splits": {
+    "train": 2834,
+    "validation": 664
+  },
+  "dropped": {
+    "duplicate or split conflict": 288
+  },
+  "sha256": "bc952d8178d38609f7092281e2bb0787c313e744531b34fd3c671ee42570ae77",
+  "release_approved": false,
+  "scope": "Synthetic grounding, short paragraphs, basic addition, and persona retention; not broad capability training."
+}

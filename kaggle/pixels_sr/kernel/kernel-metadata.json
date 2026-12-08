@@ -1,0 +1,16 @@
+{
+  "id": "hashtagpro/kani-pixels-upscalers",
+  "title": "Kani Pixels Upscalers",
+  "code_file": "kernel_sr.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": false,
+  "dataset_sources": [
+    "awsaf49/coco-2017-dataset"
+  ],
+  "kernel_sources": [],
+  "competition_sources": []
+}

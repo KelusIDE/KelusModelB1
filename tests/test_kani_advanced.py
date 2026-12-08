@@ -120,6 +120,69 @@ class KaniAdvancedTests(unittest.TestCase):
             self.assertEqual(model.config.vocab_size, mixed.vocab_size)
             self.assertIsInstance(''.join(model.generate([{'role': 'user', 'content': '오늘 날씨'}], max_tokens=4, temperature=0)), str)
 
+    def test_a_code_run_restarts_from_another_run_with_filtered_code_and_a_longer_context(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.root = Path(root)
+            files = self.root / 'files'
+            code = ['function add(a, b) {\n  return a + b;\n}', 'const items = [1, 2, 3].map((x) => x * 2);']
+            python = ['def add(a, b):\n    return a + b', 'for item in [1, 2, 3]:\n    print(item)']
+            rows = ([(text, 'JavaScript', 'mit') for text in code] + [(f'// {MARKER} copyleft\n' + code[0], 'JavaScript', 'gpl-3.0')]
+                    + [(text, 'Python', 'apache-2.0') for text in python] + [(f'{MARKER} java', 'Java', 'mit')]) * 30
+            import pyarrow as pa
+            import pyarrow.parquet as pq
+            for i in range(3):
+                write_parquet(files / f'en/{i}.parquet', ENGLISH[i::3] * 3)
+                (files / 'code').mkdir(parents=True, exist_ok=True)
+                pq.write_table(pa.table({'code': [r[0] for r in rows], 'language': [r[1] for r in rows], 'license': [r[2] for r in rows]}),
+                               files / f'code/{i}.parquet', row_group_size=40)
+            tokenizer = BPETokenizer.train(ENGLISH + code + python, 400, version=2)
+            (self.root / 'tokenizer.json').write_text(json.dumps(tokenizer.to_dict()))
+            first = self.settings('otter', tokenizer=str(self.root / 'tokenizer.json'),
+                                  sources=[{'local': str(files / 'en/*.parquet'), 'per_session': 1}])
+            self.run_script('prepare', '--settings', first)
+            self.run_script('train', '--settings', first)
+            import torch
+            before = torch.load(self.root / 'runs/otter/checkpoint.pt', weights_only=True)
+
+            permissive = ['mit', 'apache-2.0']
+            sources = [{'local': str(files / 'en/*.parquet'), 'per_session': 1, 'share': 0.4},
+                       {'name': 'js', 'local': str(files / 'code/*.parquet'), 'column': 'code', 'per_session': 2, 'share': 0.3,
+                        'keep': {'language': ['JavaScript'], 'license': permissive}},
+                       {'name': 'python', 'local': str(files / 'code/*.parquet'), 'column': 'code', 'per_session': 2, 'share': 0.3,
+                        'offset': 1, 'keep': {'language': ['Python'], 'license': permissive}}]
+            prompts = ['def add(a, b):']
+            settings = self.settings('cide-base', tokenizer=str(self.root / 'tokenizer.json'), context=64, sources=sources, prompts=prompts)
+            out = self.run_script('restart', '--settings', settings, '--checkpoint', str(self.root / 'runs/otter/checkpoint.pt'))
+            self.assertIn('context 32 -> 64', out)
+            after = torch.load(self.root / 'runs/cide-base/checkpoint.pt', weights_only=True)
+            self.assertEqual(after['progress']['rewarm_from'], before['progress']['tokens_seen'])
+            self.assertEqual(after['progress']['restarted_from']['context'], 32)
+            self.assertEqual(after['settings']['context'], 64)
+            for key in before['net']:
+                self.assertTrue(torch.equal(before['net'][key], after['net'][key]), key)
+
+            out = self.run_script('prepare', '--settings', settings)
+            self.assertIn('(js)', out)
+            data = self.root / 'data/cide-base'
+            text = tokenizer.decode(np.fromfile(data / 'train.bin', dtype='<u2').tolist())
+            held = tokenizer.decode(np.fromfile(data / 'validation.bin', dtype='<u2').tolist())
+            for part in (text, held):
+                self.assertIn('return a + b;', part)
+                self.assertIn('print(item)', part)
+                self.assertNotIn(MARKER, part)
+            manifest = json.loads((data / 'manifest.json').read_text())
+            self.assertEqual(set(manifest['next_file']), {str(files / 'en/*.parquet'), 'js', 'python'})
+            out = self.run_script('train', '--settings', settings)
+            self.assertIn('resumed from', out)
+            status = json.loads(next(line for line in out.splitlines() if line.startswith('{"step"')))
+            self.assertLess(float(status['lr']), 4e-4 * 0.5)
+            state = torch.load(self.root / 'runs/cide-base/checkpoint.pt', weights_only=True)
+            self.assertGreater(state['progress']['step'], before['progress']['step'])
+            self.assertEqual(list(json.loads((self.root / 'runs/cide-base/samples.json').read_text())), prompts)
+            from kelus.model import Model
+            model, header, _ = Model.load(self.root / 'runs/cide-base/kani-advanced.npz')
+            self.assertEqual(header['config']['context'], 64)
+
     def test_documents_sharing_13_words_with_a_test_set_are_dropped(self):
         with tempfile.TemporaryDirectory() as root:
             self.root = Path(root)

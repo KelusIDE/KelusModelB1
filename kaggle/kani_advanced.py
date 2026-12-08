@@ -12,12 +12,17 @@ FineWeb-Edu and Cosmopedia v2, a new slice of it every Kaggle session.
     python kani_advanced.py retokenize --settings settings.json --checkpoint old/checkpoint.pt --old-tokenizer old.json
     python kani_advanced.py grams --tests DIR --out contamination.npy   # the test sets' 13-word runs, never to train on
     python kani_advanced.py grow --settings settings.json --base kani-advanced.npz --progress progress.json   # a deeper run
+    python kani_advanced.py restart --settings settings.json --checkpoint other/checkpoint.pt   # a new run from another's
 
 Multilingual runs (BPE pattern version 3) give each source a `share` of the session's tokens, a `filter` that keeps
 documents in their language's script, and a held-out `validation_file`; `retokenize` moves an English checkpoint
 to the multilingual vocabulary, keeping everything it learned. Shares also mix English with code. A source's
 `revision` reads another branch of its dataset, such as Hugging Face's parquet copy of a JSON dataset
 ('refs/convert/parquet'), and its `column` names the field holding the text ('text' unless set; 'code' for code).
+A source's `keep` ({column: allowed values}) drops other rows, such as code in other languages or under a license that
+is not permissive; such a source reads its planned files in turn until its share is in, and needs its own `name` when
+several sources read the same dataset. `restart` begins a new run from another run's checkpoint (Cide's code base from
+Otter 4.13): same weights, optimizer and token count, the new run's data and context, the learning rate warmed up again.
 """
 import functools
 import argparse
@@ -72,6 +77,7 @@ DEFAULTS = {
     'workers': 0,
     'rewarm_tokens': 50_000_000,
     'decontaminate': False,
+    'prompts': None,  # what samples.json continues after each session (default: PROMPTS)
 }
 
 
@@ -79,9 +85,11 @@ def load_settings(path):
     settings = {**DEFAULTS, **json.loads(Path(path).read_text())}
     w, h = settings['width'], settings['heads']
 
-    if not (16 <= settings['context'] <= 2048 and 8 <= w <= 1024 and 1 <= settings['layers'] <= 24
+    # Up to 1024 wide and 24 layers runs everywhere Kani runs (site, app, CLI); bigger models (Kani 2B: 2048 x 40,
+    # trained on the TPU with its weights split across the chips) are tested on the Mac first.
+    if not (16 <= settings['context'] <= 2048 and 8 <= w <= 4096 and 1 <= settings['layers'] <= 64
             and w % h == 0 and (w // h) % 2 == 0):
-        raise SystemExit('Kani needs context <= 2048, width <= 1024, layers <= 24, and an even head width')
+        raise SystemExit('Kani needs context <= 2048, width <= 4096, layers <= 64, and an even head width')
     return settings
 
 
@@ -277,6 +285,9 @@ def find_file(settings, name):
     # In a folder named like run_dir (a notebook's output), or loose at a dataset's top level (files uploaded as they are).
     patterns = [f'{"*/" * depth}{run.name}/{name}' for depth in (1, 2, 3)] + [f'{"*/" * depth}{name}' for depth in (1, 2, 3)]
     found = list(dict.fromkeys(path for pattern in patterns for path in (sorted(root.glob(pattern)) if root.is_dir() else [])))
+    # A folder named like run_dir wins over loose files, so another run's dataset attached by mistake (e.g. Otter
+    # 4.13's, with more tokens_seen) is never picked over this run's own output.
+    found = [path for path in found if path.parent.name == run.name] or found
 
     def tokens(path):
         try:
@@ -308,11 +319,18 @@ def fetch(source, name, folder):
     return Path(hf_hub_download(source['repo'], name, repo_type='dataset', revision=source.get('revision'), local_dir=folder))
 
 
-def parquet_texts(path, documents, column='text'):
-    """Lists of up to `documents` texts from a parquet file's text column, read lazily."""
+def parquet_texts(path, documents, column='text', keep=None):
+    """Lists of up to `documents` texts from a parquet file's text column, read lazily. `keep` ({column: allowed
+    values}) leaves out the rows whose other columns hold anything else."""
     import pyarrow.parquet as pq
-    for batch in pq.ParquetFile(path).iter_batches(columns=[column], batch_size=documents):
-        yield batch.column(column).to_pylist()
+    keep = keep or {}
+    allowed = [set(values) for values in keep.values()]
+    for batch in pq.ParquetFile(path).iter_batches(columns=[column, *keep], batch_size=documents):
+        texts = batch.column(column).to_pylist()
+        if keep:
+            fields = [batch.column(name).to_pylist() for name in keep]
+            texts = [text for text, *row in zip(texts, *fields) if all(value in ok for value, ok in zip(row, allowed))]
+        yield texts
 
 
 def multilingual(settings):
@@ -320,7 +338,7 @@ def multilingual(settings):
 
 
 def source_key(source):
-    return source.get('local') or f"{source['repo']}/{source.get('prefix', '')}"
+    return source.get('name') or source.get('local') or f"{source['repo']}/{source.get('prefix', '')}"
 
 
 def start_file(source, session, cursors):
@@ -373,7 +391,7 @@ def validation_tokens(settings, validation, pool, folder):
         path = fetch(source, name, folder)
         encode = functools.partial(encode_documents, kind=source.get('filter'))
         wanted, texts = settings['validation_documents'] // len(held_out), []
-        for batch in parquet_texts(path, 2000, source.get('column', 'text')):
+        for batch in parquet_texts(path, 2000, source.get('column', 'text'), source.get('keep')):
             texts += [text for text in batch if source.get('filter') is None or in_script(text, source['filter'])]
             if len(texts) >= wanted:
                 break
@@ -387,7 +405,7 @@ def validation_tokens(settings, validation, pool, folder):
 def tokenize_file(source, name, out, limit, pool, workers, folder):
     """Append one parquet file's documents to `out` as tokens; returns the tokens written (about `limit` at most)."""
     path = fetch(source, name, folder)
-    reader, written = parquet_texts(path, 500, source.get('column', 'text')), 0
+    reader, written = parquet_texts(path, 500, source.get('column', 'text'), source.get('keep')), 0
     encode = functools.partial(encode_documents, kind=source.get('filter'))
     with open(out, 'ab') as stream:
 
@@ -449,15 +467,28 @@ def prepare(settings):
     print(f'session {session}: {", ".join(name for _, name in plan)}', flush=True)
     with Pool(workers, initializer=_start_worker, initargs=(settings['tokenizer'], banned and str(banned))) as pool:
         validation_tokens(settings, validation, pool, folder).tofile(out / 'validation.bin')
-        total = 0
+        total, left = 0, {}
         for index, name in plan:
             source = settings['sources'][index]
-
-            share = (int(settings['session_tokens'] * source['share'] / source['per_session']) if multilingual(settings)
-                     else settings['session_tokens'] // len(plan))
+            if multilingual(settings) and 'keep' in source:
+                # Filtered files hold different amounts, so the source's files are read in turn until its share is in.
+                share = left.setdefault(index, int(settings['session_tokens'] * source['share']))
+                if share <= 0:
+                    print(f'  {name}: not needed ({source_key(source)} has its share)', flush=True)
+                    continue
+            else:
+                share = (int(settings['session_tokens'] * source['share'] / source['per_session']) if multilingual(settings)
+                         else settings['session_tokens'] // len(plan))
             written = tokenize_file(source, name, out / 'train.bin', share, pool, workers, folder)
+            if index in left:
+                left[index] -= written
             total += written
-            print(f'  {name}: {written:,} tokens ({time.time() - started:.0f}s)', flush=True)
+            print(f'  {name}{f" ({source_key(source)})" if "keep" in source else ""}: {written:,} tokens '
+                  f'({time.time() - started:.0f}s)', flush=True)
+        for index, short in left.items():
+            if short > 0:
+                print(f'! {source_key(settings["sources"][index])} came {short:,} tokens short of its share: '
+                      'give it more per_session files', flush=True)
     validation_count = (out / 'validation.bin').stat().st_size // 2
     (out / 'manifest.json').write_text(json.dumps({'key': key, 'train_tokens': total, 'validation_tokens': validation_count,
                                                    'next_file': after}, indent=1))
@@ -698,9 +729,12 @@ def train(settings):
     checkpoint = find_file(settings, 'checkpoint.pt')
     if checkpoint:
         state = torch.load(checkpoint, map_location='cpu', weights_only=True)
-        for key in ('width', 'layers', 'heads', 'context'):
+        for key in ('width', 'layers', 'heads'):
             if state['settings'][key] != settings[key]:
                 raise SystemExit(f'{checkpoint} has {key}={state["settings"][key]}; keep the model settings or use a new run_dir')
+        if state['settings']['context'] != settings['context'] and main:
+            # Rotary positions have no weights, so the same model reads longer (or shorter) windows from here on.
+            print(f'context {state["settings"]["context"]} -> {settings["context"]} tokens', flush=True)
         if state['net']['token.weight'].shape[0] != tokenizer.vocab_size:
             raise SystemExit(f'{checkpoint} has a {state["net"]["token.weight"].shape[0]:,}-token vocabulary, the tokenizer '
                              f'{tokenizer.vocab_size:,}: run retokenize first')
@@ -788,7 +822,7 @@ def train(settings):
         (run / 'status.json').write_text(json.dumps({'step': progress['step'], 'tokens_seen': progress['tokens_seen'],
                                                      'validation_loss': validation_loss, 'state': 'complete' if complete else 'stopped'}))
         net.eval()
-        prompts = PROMPTS_MULTILINGUAL if tokenizer.version == 3 else PROMPTS
+        prompts = settings['prompts'] or (PROMPTS_MULTILINGUAL if tokenizer.version == 3 else PROMPTS)
         samples = {prompt: generate(net, tokenizer, prompt) for prompt in prompts}
         (run / 'samples.json').write_text(json.dumps(samples, indent=1, ensure_ascii=False))
         for prompt, text in samples.items():
@@ -836,44 +870,132 @@ def retokenize(settings, checkpoint, old_path):
 
 
 
-def grow(settings, base, progress):
-    """Start a deeper run from a trained Kani (`base`, kelus's npz format): its blocks in order, with a copy of every
-    k-th block inserted after it until there are settings['layers'] blocks. A copy starts with its attention projection
-    and feed-forward `down` at zero, so it adds nothing and the grown model is exactly the base (LLaMA Pro's block
-    expansion); training then grows the copies into new layers. The optimizer starts fresh: train() ramps the
-    learning rate up again over rewarm_tokens from `progress['rewarm_from']`."""
+def npz_state(base):
+    """A kelus npz (kani-advanced.npz) as kani_advanced's PyTorch state (matrices output x input) and its config."""
     with np.load(base) as z:
         header, values = json.loads(str(z['header'])), {k.removeprefix('parameter.'): z[k] for k in z.files if k != 'header'}
-    config, layers = header['config'], settings['layers']
-    for key in ('width', 'heads', 'context'):
-        if config[key] != settings[key]:
-            raise SystemExit(f'{base} has {key}={config[key]}, the settings {settings[key]}')
-    extra, old = layers - config['layers'], config['layers']
-    if not 0 < extra <= old or old % extra:
-        raise SystemExit(f'grow adds 1 to {old} blocks, a whole fraction of {old}; asked for {extra}')
-    every, order = old // extra, []
+    config = header['config']
+    state = {'token.weight': values['token'], 'final.weight': values['final.gain'], 'final.bias': values['final.bias']}
+    for i in range(config['layers']):
+        for norm in ('norm1', 'norm2'):
+            state[f'blocks.{i}.{norm}.weight'] = values[f'block{i}.{norm}.gain']
+            state[f'blocks.{i}.{norm}.bias'] = values[f'block{i}.{norm}.bias']
+        for matrix in ('q', 'k', 'v', 'projection', 'up', 'down'):
+            state[f'blocks.{i}.{matrix}.weight'] = np.ascontiguousarray(values[f'block{i}.{matrix}'].T)
+    return state, config
+
+
+def widen(state, layers, factor, noise=0.1, seed=0):
+    """HyperCloning (Samragh et al., 2024): the same model `factor` times wider, giving the same outputs. The residual
+    stream becomes `factor` copies of the old one (so every layer norm sees the same mean and variance); every matrix
+    becomes factor x factor blocks that add up to the old one, so each copy of an output is the old output; attention
+    gets `factor` times the heads, each copy a copy of an old head. The tied embedding then scores each copy, so the
+    final norm is divided by `factor` to keep the logits. Copies would stay copies forever
+    (identical gradients), so the blocks that read the same input copy get a little noise that cancels across the
+    copies: the outputs do not change, but the gradients flowing back differ and the copies grow apart."""
+    rng = np.random.default_rng(seed)
+
+    def tile(v, times=factor):
+        return np.tile(v, times)
+
+    def blocks(w):
+        out, inp = w.shape
+        big = np.tile(w / factor, (factor, factor))
+        if noise:
+            for r in range(factor):
+                parts = rng.normal(0.0, noise * float(w.std()) / factor, size=(factor, out, inp)).astype(w.dtype)
+                parts -= parts.mean(0, keepdims=True)  # the parts for one output copy sum to zero
+                for c in range(factor):
+                    big[r * out:(r + 1) * out, c * inp:(c + 1) * inp] += parts[c]
+        return big
+
+    wide = {'token.weight': np.tile(state['token.weight'], (1, factor)),
+            'final.weight': tile(state['final.weight']) / factor, 'final.bias': tile(state['final.bias']) / factor}
+    for i in range(layers):
+        p = f'blocks.{i}.'
+        for norm in ('norm1', 'norm2'):
+            wide[p + norm + '.weight'], wide[p + norm + '.bias'] = tile(state[p + norm + '.weight']), tile(state[p + norm + '.bias'])
+        for matrix in ('q', 'k', 'v', 'projection', 'up', 'down'):
+            wide[p + matrix + '.weight'] = blocks(state[p + matrix + '.weight'])
+    return {k: v.astype(np.float32) for k, v in wide.items()}
+
+
+def deepen(state, old, layers):
+    """Copies of evenly spaced blocks inserted after them until there are `layers`. A copy starts with its attention
+    projection and feed-forward `down` at zero, so it adds nothing (LLaMA Pro's block expansion)."""
+    extra = layers - old
+    if not 0 <= extra <= old:
+        raise SystemExit(f'growing adds 0 to {old} blocks; asked for {extra}')
+    order = []
     for i in range(old):
         order.append((i, False))
-        if i % every == every - 1:
+        if (i + 1) * extra // old > i * extra // old:  # the same blocks as "every k-th" when extra divides old
             order.append((i, True))
-    state = {'token.weight': values['token'], 'final.weight': values['final.gain'], 'final.bias': values['final.bias']}
+    deep = {k: v for k, v in state.items() if not k.startswith('blocks.')}
     for j, (i, copy) in enumerate(order):
-        for norm in ('norm1', 'norm2'):
-            state[f'blocks.{j}.{norm}.weight'] = values[f'block{i}.{norm}.gain']
-            state[f'blocks.{j}.{norm}.bias'] = values[f'block{i}.{norm}.bias']
-        for matrix in ('q', 'k', 'v', 'projection', 'up', 'down'):
-            weight = np.ascontiguousarray(values[f'block{i}.{matrix}'].T)
-            state[f'blocks.{j}.{matrix}.weight'] = np.zeros_like(weight) if copy and matrix in ('projection', 'down') else weight
-    net = build(settings, values['token'].shape[0])
+        for name in ('norm1.weight', 'norm1.bias', 'norm2.weight', 'norm2.bias', 'q.weight', 'k.weight', 'v.weight',
+                     'projection.weight', 'up.weight', 'down.weight'):
+            value = state[f'blocks.{i}.{name}']
+            deep[f'blocks.{j}.{name}'] = np.zeros_like(value) if copy and name in ('projection.weight', 'down.weight') else value
+    return deep, [i for i, c in order if c]
+
+
+def grow(settings, base, progress):
+    """Start a bigger run from a trained Kani (`base`, kelus's npz format) that gives exactly the same outputs: wider
+    by a whole factor (widen: width and heads both times the factor, so heads keep their width) and/or deeper (deepen),
+    to settings['width'] and settings['layers']. The optimizer starts fresh: train() ramps the learning rate up again
+    over rewarm_tokens from `progress['rewarm_from']`. Kani 2B is Otter 4.13's base (1024 x 24) widened 2x and deepened
+    to 40 layers."""
+    state, config = npz_state(base)
+    old_width, old_layers = config['width'], config['layers']
+    if config['context'] != settings['context']:
+        raise SystemExit(f'{base} has context={config["context"]}, the settings {settings["context"]}')
+    factor, rest = divmod(settings['width'], old_width)
+    if rest or factor < 1 or settings['heads'] != config['heads'] * factor:
+        raise SystemExit(f'{base} is {old_width} wide with {config["heads"]} heads: grow to a whole multiple of the width, '
+                         f'with heads times the same multiple (asked for {settings["width"]} wide, {settings["heads"]} heads)')
+    if factor > 1:
+        state = widen(state, old_layers, factor, settings.get('widen_noise', 0.1), settings['seed'])
+    state, copied = deepen(state, old_layers, settings['layers'])
+    net = build(settings, state['token.weight'].shape[0])
     net.load_state_dict({k: torch.from_numpy(np.array(v, dtype=np.float32)) for k, v in state.items()})
+    del state
     progress = {**progress, 'rewarm_from': progress['tokens_seen'],
-                'grown_from': {'checkpoint': str(base), 'layers': old, 'tokens_seen': progress['tokens_seen'], 'copied_blocks': [i for i, c in order if c]}}
+                'grown_from': {'checkpoint': str(base), 'width': old_width, 'layers': old_layers, 'tokens_seen': progress['tokens_seen'],
+                               'widened': factor, 'copied_blocks': copied}}
+    progress.pop('feed', None)
     run = Path(settings['run_dir'])
     run.mkdir(parents=True, exist_ok=True)
     save_checkpoint(settings, net, None, torch.amp.GradScaler('cuda', enabled=False), progress)
-    print(f'grew {base} from {old} to {layers} blocks ({sum(p.numel() for p in net.parameters()):,} parameters); '
-          f'copies after blocks {[i for i, c in order if c]}', flush=True)
+    print(f'grew {base} from {old_width} x {old_layers} to {settings["width"]} x {settings["layers"]} '
+          f'({sum(p.numel() for p in net.parameters()):,} parameters); copies after blocks {copied}', flush=True)
     return net
+
+
+def restart(settings, checkpoint):
+    """Begin this run (run_dir) from another run's checkpoint.pt, as Cide's code base begins from Otter 4.13: the same
+    weights, optimizer, step and token count, this run's settings (sources, context, schedule), and the learning rate
+    warmed up again over rewarm_tokens. The other run's file cursors stay, so a source both runs read goes on with new
+    files; this run's own sources start at their offsets."""
+    state = torch.load(checkpoint, map_location='cpu', weights_only=True)
+    for key in ('width', 'layers', 'heads'):
+        if state['settings'][key] != settings[key]:
+            raise SystemExit(f'{checkpoint} has {key}={state["settings"][key]}, the settings {settings[key]}')
+    vocab = Tokenizer.load(settings['tokenizer']).vocab_size
+    if state['net']['token.weight'].shape[0] != vocab:
+        raise SystemExit(f'{checkpoint} has a {state["net"]["token.weight"].shape[0]:,}-token vocabulary, the tokenizer {vocab:,}')
+    old = state['progress']
+    progress = {**old, 'rewarm_from': old['tokens_seen'],
+                'restarted_from': {'checkpoint': str(checkpoint), 'step': old['step'], 'tokens_seen': old['tokens_seen'],
+                                   'context': state['settings']['context']}}
+    run = Path(settings['run_dir'])
+    run.mkdir(parents=True, exist_ok=True)
+    temp = run / 'checkpoint.tmp'
+    torch.save({**state, 'progress': progress, 'settings': settings}, temp)
+    temp.replace(run / 'checkpoint.pt')
+    (run / 'progress.json').write_text(json.dumps(progress, indent=1))
+    print(f'restarted from {checkpoint}: step {old["step"]:,}, {old["tokens_seen"] / 1e9:.2f}B tokens, context '
+          f'{state["settings"]["context"]} -> {settings["context"]}', flush=True)
 
 
 def load_trained(settings):
@@ -895,11 +1017,11 @@ def main():
               'kaggle/kani-advanced.ipynb, which writes this file and runs it.')
         return
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('command', choices=['prepare', 'train', 'sample', 'export', 'retokenize', 'grams', 'grow'])
+    parser.add_argument('command', choices=['prepare', 'train', 'sample', 'export', 'retokenize', 'grams', 'grow', 'restart'])
     parser.add_argument('--settings', default='settings.json')
     parser.add_argument('--prompt', action='append', help='sample: text to continue (repeatable)')
     parser.add_argument('--tokens', type=int, default=80)
-    parser.add_argument('--checkpoint', help='retokenize: the checkpoint.pt to move to the new vocabulary')
+    parser.add_argument('--checkpoint', help='retokenize: the checkpoint.pt to move to the new vocabulary; restart: the one to begin from')
     parser.add_argument('--old-tokenizer', help="retokenize: that checkpoint's tokenizer")
     parser.add_argument('--tests', help="grams: the folder of kelus.standard_eval's test files")
     parser.add_argument('--out', help='grams: where to write contamination.npy')
@@ -920,6 +1042,10 @@ def main():
         if not (args.base and args.progress):
             raise SystemExit('grow needs --base and --progress')
         grow(settings, args.base, json.loads(Path(args.progress).read_text()))
+    elif args.command == 'restart':
+        if not args.checkpoint:
+            raise SystemExit('restart needs --checkpoint')
+        restart(settings, args.checkpoint)
     elif args.command == 'retokenize':
         if not (args.checkpoint and args.old_tokenizer):
             raise SystemExit('retokenize needs --checkpoint and --old-tokenizer')
@@ -931,7 +1057,7 @@ def main():
                Path(settings['run_dir']) / 'kani-advanced.npz')
     else:
         net, tokenizer, _ = load_trained(settings)
-        for i, prompt in enumerate(args.prompt or (PROMPTS_MULTILINGUAL if tokenizer.version == 3 else PROMPTS)):
+        for i, prompt in enumerate(args.prompt or settings['prompts'] or (PROMPTS_MULTILINGUAL if tokenizer.version == 3 else PROMPTS)):
             print(f'--- {generate(net, tokenizer, prompt, tokens=args.tokens, seed=i)}')
 
 

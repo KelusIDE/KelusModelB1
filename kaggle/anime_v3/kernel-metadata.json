@@ -1,0 +1,15 @@
+{
+  "id": "hashtagpro/kani-otter-anime-v3",
+  "title": "Kani Otter Anime v3",
+  "code_file": "kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": false,
+  "dataset_sources": [
+    "hashtagpro/kani-otter-4-12-anime-input",
+    "hashtagpro/kani-anime-v3-grounding-input"
+  ],
+  "kernel_sources": []
+}

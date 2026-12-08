@@ -1,0 +1,246 @@
+{
+  "kernel": "keluscorp/kani-aspectus-visual-questions",
+  "version": 2,
+  "state": "complete",
+  "step": 6000,
+  "total_steps": 6000,
+  "released": false,
+  "validation_loss": 1.3941170968912688,
+  "exact_match": 0.5,
+  "image_changes_answer": 0.7857142857142857,
+  "categories": {
+    "arithmetic": 0.0,
+    "chart": 1.0,
+    "number": 0.0,
+    "other": 0.75,
+    "reading": 0.0,
+    "shapes": 1.0,
+    "yes/no": 0.75
+  },
+  "samples": [
+    {
+      "image_id": "worksheet-10428",
+      "question": "Solve the problem in the image.",
+      "expected": "30 - 5 = 25.",
+      "prediction": "1 - 7 = 1.",
+      "blank_prediction": "1 - 1 = 2.",
+      "exact_match": false
+    },
+    {
+      "image_id": "worksheet-4892",
+      "question": "What is the second number?",
+      "expected": "14",
+      "prediction": "7",
+      "blank_prediction": "child in the background",
+      "exact_match": false
+    },
+    {
+      "image_id": "worksheet-8720",
+      "question": "What is the first number?",
+      "expected": "28",
+      "prediction": "7",
+      "blank_prediction": "1",
+      "exact_match": false
+    },
+    {
+      "image_id": "worksheet-11060",
+      "question": "Solve the problem in the image.",
+      "expected": "46 - 35 = 11.",
+      "prediction": "7 - 2 = 14.",
+      "blank_prediction": "1 - 1 = 2.",
+      "exact_match": false
+    },
+    {
+      "image_id": "worksheet-866",
+      "question": "Which bar is tallest?",
+      "expected": "C",
+      "prediction": "C",
+      "blank_prediction": "A",
+      "exact_match": true
+    },
+    {
+      "image_id": "worksheet-1306",
+      "question": "Which bar is tallest?",
+      "expected": "B",
+      "prediction": "B",
+      "blank_prediction": "A",
+      "exact_match": true
+    },
+    {
+      "image_id": "worksheet-90",
+      "question": "Which bar is shortest?",
+      "expected": "A",
+      "prediction": "A",
+      "blank_prediction": "C",
+      "exact_match": true
+    },
+    {
+      "image_id": "worksheet-1238",
+      "question": "Which bar is shortest?",
+      "expected": "A",
+      "prediction": "A",
+      "blank_prediction": "C",
+      "exact_match": true
+    },
+    {
+      "image_id": "val2014-322211",
+      "question": "How many of the donuts have orange sugar?",
+      "expected": "0",
+      "prediction": "6",
+      "blank_prediction": "1",
+      "exact_match": false
+    },
+    {
+      "image_id": "val2014-140439",
+      "question": "How many flowers are in the vase?",
+      "expected": "7",
+      "prediction": "3",
+      "blank_prediction": "1",
+      "exact_match": false
+    },
+    {
+      "image_id": "val2014-575209",
+      "question": "How many giraffe legs can you see?",
+      "expected": "8",
+      "prediction": "3",
+      "blank_prediction": "1",
+      "exact_match": false
+    },
+    {
+      "image_id": "val2014-161990",
+      "question": "What number is on the train?",
+      "expected": "216",
+      "prediction": "45110",
+      "blank_prediction": "1",
+      "exact_match": false
+    },
+    {
+      "image_id": "val2014-281331",
+      "question": "What pattern is the bed skirt?",
+      "expected": "striped",
+      "prediction": "striped",
+      "blank_prediction": "plaid",
+      "exact_match": true
+    },
+    {
+      "image_id": "val2014-560677",
+      "question": "What is the man holding?",
+      "expected": "tennis racket",
+      "prediction": "skateboard",
+      "blank_prediction": "ski poles",
+      "exact_match": false
+    },
+    {
+      "image_id": "val2014-576774",
+      "question": "What is green on the plate?",
+      "expected": "broccoli",
+      "prediction": "broccoli",
+      "blank_prediction": "trees",
+      "exact_match": true
+    },
+    {
+      "image_id": "val2014-109206",
+      "question": "Is the plane coming or going?",
+      "expected": "coming",
+      "prediction": "coming",
+      "blank_prediction": "coming",
+      "exact_match": true
+    },
+    {
+      "image_id": "worksheet-339",
+      "question": "Read the word in the image.",
+      "expected": "water",
+      "prediction": "book",
+      "blank_prediction": "cat",
+      "exact_match": false
+    },
+    {
+      "image_id": "worksheet-115",
+      "question": "How many letters are in the word?",
+      "expected": "3",
+      "prediction": "4",
+      "blank_prediction": "1",
+      "exact_match": false
+    },
+    {
+      "image_id": "worksheet-339",
+      "question": "How many letters are in the word?",
+      "expected": "5",
+      "prediction": "3",
+      "blank_prediction": "1",
+      "exact_match": false
+    },
+    {
+      "image_id": "worksheet-115",
+      "question": "Read the word in the image.",
+      "expected": "sun",
+      "prediction": "tree",
+      "blank_prediction": "cat",
+      "exact_match": false
+    },
+    {
+      "image_id": "worksheet-609",
+      "question": "What shape is shown?",
+      "expected": "circles",
+      "prediction": "circles",
+      "blank_prediction": "circles",
+      "exact_match": true
+    },
+    {
+      "image_id": "worksheet-509",
+      "question": "What shape is shown?",
+      "expected": "squares",
+      "prediction": "squares",
+      "blank_prediction": "circles",
+      "exact_match": true
+    },
+    {
+      "image_id": "worksheet-4321",
+      "question": "What shape is shown?",
+      "expected": "circles",
+      "prediction": "circles",
+      "blank_prediction": "circles",
+      "exact_match": true
+    },
+    {
+      "image_id": "worksheet-4321",
+      "question": "What shape is shown?",
+      "expected": "circles",
+      "prediction": "circles",
+      "blank_prediction": "circles",
+      "exact_match": true
+    },
+    {
+      "image_id": "val2014-281008",
+      "question": "Is the guy surfing?",
+      "expected": "yes",
+      "prediction": "yes",
+      "blank_prediction": "no",
+      "exact_match": true
+    },
+    {
+      "image_id": "val2014-533548",
+      "question": "Are there books?",
+      "expected": "yes",
+      "prediction": "yes",
+      "blank_prediction": "no",
+      "exact_match": true
+    },
+    {
+      "image_id": "val2014-206381",
+      "question": "Is the woman standing?",
+      "expected": "no",
+      "prediction": "no",
+      "blank_prediction": "no",
+      "exact_match": true
+    },
+    {
+      "image_id": "val2014-503292",
+      "question": "Is the airplane moving?",
+      "expected": "yes",
+      "prediction": "no",
+      "blank_prediction": "no",
+      "exact_match": false
+    }
+  ]
+}

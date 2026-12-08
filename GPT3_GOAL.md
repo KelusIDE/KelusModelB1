@@ -54,6 +54,25 @@ Better data closes much of the size gap: SmolLM-360M, trained on 600B carefully 
 HellaSwag, level with GPT-3 Large. The realistic end goal is GPT-3 XL quality from a Kani of 1B parameters or fewer,
 with the best open data. A GPT-3-quality base model then still needs chat tuning to talk like ChatGPT.
 
+## Size goal (set 2026-11-06)
+
+Goal: 2B parameters with the Mac and Kaggle, moving up only when each size beats the last on the tests above. Measured
+with `kani_tpu.py`'s real training step compiled for 8 chips (CPU estimate, no TPU run yet):
+
+| Model | Weights + Adam | Peak per TPU chip (16 GB) | Fits today? |
+|---|---|---|---|
+| 306M, Otter 4.13 | 3.6 GB | 7.5 GB at `tpu_micro_batch` 4 | Yes |
+| about 800M | 8.9 GB | 14 GB at `tpu_micro_batch` 2 | Barely |
+| 2B | 22.6 GB | 32 GB | Only if the weights are split across chips (a rewrite) |
+| 10B | 112 GB | 155 GB | No, not even split |
+
+The Mac (24 GB) and Kaggle's T4s (about 15 GB each) cannot train 2B at all. On the TPU, an estimate of 1-3B tokens a week
+at 2B and about 40B tokens needed (20 tokens per parameter, like the 205M base) means 4-9 months. The first
+Otter 4.13 session measures the real speed, and that decides the next size.
+
+Steps: (1) `kaggle/kani-otter-4-13-tpu.ipynb` finishes the 306M model from 9.24B to 11.7B tokens, (2) chat tune on the
+Mac and test against Otter 4.12, (3) if the TPU is fast enough, split the weights across chips and try about 800M.
+
 ## Rules
 
 - Kani's weights always start from random; no pretrained weights (as since 2026-10-22).

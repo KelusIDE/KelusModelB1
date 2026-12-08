@@ -290,6 +290,9 @@ class Model:
 
     @classmethod
     def load(cls, filename):
+        from .hf_model import HFModel, is_hf_folder
+        if is_hf_folder(filename):  # a public Hugging Face model (Cide on Qwen2.5-Coder), scored by the same tests
+            return HFModel.load(filename)
         with np.load(filename, allow_pickle=False) as archive:
             header = json.loads(str(archive["header"]))
             if header.get("format") != "kelus-b1" or header.get("version") != 1:

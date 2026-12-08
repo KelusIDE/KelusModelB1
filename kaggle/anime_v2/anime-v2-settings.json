@@ -1,0 +1,7 @@
+{
+  "steps": 800,
+  "lr": 2e-05,
+  "release_approved": false,
+  "max_training_minutes": 30,
+  "purpose": "Small persona generalization pilot, not a new base model"
+}

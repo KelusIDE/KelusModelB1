@@ -35,7 +35,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/chat-Kani%20Otter%204.12-bce5d1?style=flat-square&amp;labelColor=151b18" alt="chat: Kani Otter 4.12">
   <img src="https://img.shields.io/badge/code-Cide%204.5-bce5d1?style=flat-square&amp;labelColor=151b18" alt="code: Cide 4.5">
-  <img src="https://img.shields.io/badge/Android-0.5.11-bce5d1?style=flat-square&amp;labelColor=151b18" alt="Android: 0.5.11">
+  <img src="https://img.shields.io/badge/Android-0.5.12-bce5d1?style=flat-square&amp;labelColor=151b18" alt="Android: 0.5.12">
 </p>
 <!-- /readme:badges -->
 
@@ -58,12 +58,14 @@ project is not dependency-free.
 | Model | Role | Parameters | Context | Weights |
 | :--- | :--- | ---: | ---: | ---: |
 | [Kani Otter 4.12](site/models/otter-4-12/b1.json) | Default chat | 205,588,480 | 1,024 tokens | 206.4 MB |
+| [Kani Multilingual 8](site/models/multilingual-8-v1/MODEL_CARD.md) | Experimental eight-language pilot; fluency unverified | 205,588,480 | 1,024 tokens | 206.4 MB |
 | [Cide 4.5](site/models/cide-4-5/b1.json) | Coding specialist | 205,588,480 | 4,096 tokens | 206.4 MB |
 | [Kani Seal 3](site/model/b1.json) | Smaller chat model | 8,691,840 | 1,024 tokens | 34.8 MB |
+| [Kani Shape 1](site/models/shape-1/b1.json) | 3D models as STL files | 19,283,712 | 1,024 tokens | 19.5 MB |
 
 | Client | Version |
 | :--- | :--- |
-| Android / mobile source | 0.5.11 |
+| Android / mobile source | 0.5.12 |
 | Node.js CLI | 0.18.0 |
 | VS Code extension | 0.17.0 |
 
@@ -213,7 +215,7 @@ export, not a resumable training checkpoint.
 | Prepare cloud training and resume runs | [Cloud training](CLOUD_TRAINING.md), [`kaggle/`](kaggle/), [`notebooks/`](notebooks/) |
 | Improve instruction following and paragraph writing | [Local chat training](LOCAL_CHAT_TRAINING.md), [Topic training](TOPIC_TRAINING.md) |
 | Work on the coding specialist | [Cide](CIDE.md) |
-| Inspect image-generation experiments | [Pixel model](PIXEL_MODEL.md) |
+| Generate experimental 64×64 anime portraits | [Kani Images](https://kani.kelus.org/images/) · [Pixel model](PIXEL_MODEL.md) |
 | Understand the older release watcher | [Auto-deploy](AUTO_DEPLOY.md) |
 
 These are separate experiments with their own prerequisites and checkpoints.
@@ -270,9 +272,13 @@ third-party components, and model-distribution obligations have their own terms;
 read [LICENSING.md](LICENSING.md) and [NOTICE](NOTICE).
 
 Otter 4.12 training includes **SODA** by Hyunwoo Kim et al. (CC BY 4.0).
-Cide 4.5 training includes **StarCoder2 Self-Alignment**, **OpenCoder**,
-and **Magicoder** corpora under their respective licenses. The notices retain
+Cide 5.1 and Cide 4.5 training includes **StarCoder2 Self-Alignment**, **OpenCoder**,
+and **Magicoder** corpora under their respective licenses; Cide 5.1 also
+learned terminal commands from **tldr-pages** and **PowerShell-Docs** (CC BY 4.0). The notices retain
 source attribution and the details of filtering and reformatting.
+
+The website's 3D feature includes **Manifold** (Apache-2.0), **three.js**,
+**react-three-fiber**, **drei** and a component adapted from **Lightswind UI** (MIT).
 
 Kelus IDE is maintained in the separate **[KelusIDE/Kelus](https://github.com/KelusIDE/Kelus)**
 repository. Its bundled model and cloud integrations can differ from this app's

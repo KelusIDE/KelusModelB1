@@ -7,7 +7,7 @@ from .tokenizer import PAD, ASSISTANT, ByteTokenizer, conversation
 
 
 class Dataset:
-    def __init__(self, filename, seed=42, validation_fraction=0.15, tokenizer=None, last_reply_only=False, balance_languages=False, rust_tokenizer=False):
+    def __init__(self, filename, seed=42, validation_fraction=0.15, tokenizer=None, last_reply_only=False, balance_languages=False, rust_tokenizer=False, balance_field=None):
         raw = Path(filename).read_bytes()
         self.fingerprint = hashlib.sha256(raw).hexdigest()
         records = [json.loads(line) for line in raw.decode("utf-8").splitlines() if line.strip()]
@@ -15,6 +15,13 @@ class Dataset:
         tagged = any(any(key in row for key in ('code_language', 'reply_language')) for row in records)
         self.language_coverage = None
         self.language_buckets = []
+        if balance_field:
+            if balance_languages:
+                raise ValueError('Choose one balancing method')
+            if any(not isinstance(row.get(balance_field), str) or not row[balance_field].strip() for row in records):
+                raise ValueError('Every example needs a nonempty balancing field')
+            if any(row.get('split') not in ('train', 'validation') for row in records):
+                raise ValueError('Field balancing requires explicit train/validation splits')
         if tagged:
             records = normalize(records)
             if any(row['split'] == 'test' for row in records):
@@ -23,6 +30,7 @@ class Dataset:
         elif balance_languages:
             raise ValueError('Language balancing requires tagged, reviewed instruction data')
         examples, seen, splits, labels = [], set(), [], []
+        assignments = {}
         self.tokenizer = tokenizer or ByteTokenizer()
         encoder = self.tokenizer
         if rust_tokenizer:
@@ -34,10 +42,15 @@ class Dataset:
             try:
                 tokens, supervised = conversation(record["messages"], tokenizer=encoder)
                 key = tuple(tokens)
+                if balance_field:
+                    assignment = (record['split'], record[balance_field])
+                    if key in assignments and assignments[key] != assignment:
+                        raise ValueError('Duplicate conversation has conflicting split or balancing label')
+                    assignments[key] = assignment
                 if key not in seen:
                     examples.append((np.array(tokens, dtype=np.int64), np.array(supervised, dtype=bool)))
                     splits.append(record.get("split"))
-                    labels.append((record.get('code_language') or 'chat', record.get('reply_language')))
+                    labels.append(record[balance_field] if balance_field else (record.get('code_language') or 'chat', record.get('reply_language')))
                     seen.add(key)
             except (KeyError, TypeError, ValueError) as error:
                 raise ValueError(f"Invalid training example on line {number}: {error}") from error
@@ -55,7 +68,7 @@ class Dataset:
             validation_count = max(1, int(len(examples) * validation_fraction))
             self.validation = [examples[index] for index in order[:validation_count]]
             self.training = [examples[index] for index in order[validation_count:]]
-        if balance_languages:
+        if balance_languages or balance_field:
             buckets = {}
             for example, split, label in zip(examples, splits, labels):
                 if split == 'train':

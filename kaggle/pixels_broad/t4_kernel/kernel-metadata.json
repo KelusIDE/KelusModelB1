@@ -1,0 +1,27 @@
+{
+  "id": "hashtagpro/kani-pixels-broad-v4",
+  "title": "Kani Pixels Broad v4",
+  "code_file": "kernel_t4.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "hashtagpro/kani-pixels-tpu-code",
+    "hashtagpro/kani-pixels-tpu-weights",
+    "hashtagpro/kani-aspectus-openimages",
+    "hashtagpro/pixels-broad-v4"
+  ],
+  "kernel_sources": [
+    "hashtagpro/kani-aspectus-data",
+    "hashtagpro/kani-aspectus-megalith1",
+    "hashtagpro/kani-aspectus-megalith2",
+    "hashtagpro/kani-aspectus-megalith3",
+    "hashtagpro/kani-aspectus-megalith4",
+    "hashtagpro/kani-aspectus-pd12m2",
+    "hashtagpro/kani-aspectus-pd12m3"
+  ],
+  "competition_sources": []
+}

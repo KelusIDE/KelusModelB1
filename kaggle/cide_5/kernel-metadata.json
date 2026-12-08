@@ -1,0 +1,12 @@
+{
+  "id": "keluscorp/kani-cide-5",
+  "title": "Kani Cide 5",
+  "code_file": "kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": false,
+  "dataset_sources": ["keluscorp/kani-cide-5-input"],
+  "kernel_sources": []
+}

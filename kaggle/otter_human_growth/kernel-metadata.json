@@ -1,0 +1,15 @@
+{
+  "id": "hashtagpro/kani-otter-4-12-human-growth",
+  "title": "Kani Otter 4.12 Human Growth",
+  "code_file": "kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": false,
+  "dataset_sources": [
+    "hashtagpro/kani-otter-4-12-anime-input",
+    "hashtagpro/kani-otter-human-growth-input"
+  ],
+  "kernel_sources": []
+}

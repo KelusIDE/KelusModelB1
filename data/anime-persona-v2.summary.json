@@ -1,0 +1,11 @@
+{
+  "rows": 858,
+  "splits": {
+    "train": 818,
+    "validation": 40
+  },
+  "dropped": {},
+  "sha256": "7fc4383b71ccb408a3cf8ce7f34e98d27ccc2db619704788bc965923c729ad5b",
+  "release_approved": false,
+  "limitation": "Small authored persona experiment; generalization must be reviewed."
+}

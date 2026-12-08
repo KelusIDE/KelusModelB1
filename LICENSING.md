@@ -86,15 +86,24 @@ In particular:
   Apache license does not replace the Python license stack or MDN's content
   and code licenses.
 - **SODA:** Kani Otter 4.12 was trained in part on SODA by Hyunwoo Kim et al. (2023), https://huggingface.co/datasets/allenai/soda, licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. The dialogues were filtered and reformatted for training. It keeps its own license; this project's grant does not cover it.
+- **Kani Otter 4.13 training data:** Kani Otter 4.13 was pretrained from random weights on FineWeb-Edu by Hugging Face (https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) and SmolLM-Corpus by Hugging Face (https://huggingface.co/datasets/HuggingFaceTB/smollm-corpus), both under the Open Data Commons Attribution License (https://opendatacommons.org/licenses/by/1-0/), and on codeparrot/github-code-clean (https://huggingface.co/datasets/codeparrot/github-code-clean), whose files keep their original repositories' licenses. Its chat tuning used SmolTalk by Hugging Face (https://huggingface.co/datasets/HuggingFaceTB/smol-smoltalk) and OASST1 by OpenAssistant and its contributors (https://huggingface.co/datasets/OpenAssistant/oasst1), both licensed under Apache-2.0, plus Otter 4.12's data, including SODA (CC BY 4.0). The rows were filtered and reformatted for training. They keep their own licenses; this project's grant does not cover them.
 - **Cide 4.5 training data:** Cide 4.5 was trained in part on the StarCoder2 Self-Alignment Dataset by BigCode (https://huggingface.co/datasets/bigcode/self-oss-instruct-sc2-exec-filter-50k) and OpenCoder's algorithmic corpus (https://huggingface.co/datasets/OpenCoder-LLM/opc-annealing-corpus), both under the Open Data Commons Attribution License (https://opendatacommons.org/licenses/by/1-0/), and on Magicoder OSS-Instruct (https://huggingface.co/datasets/ise-uiuc/Magicoder-OSS-Instruct-75K, MIT) and Magicoder Evol-Instruct (https://huggingface.co/datasets/ise-uiuc/Magicoder-Evol-Instruct-110K, Apache-2.0). The rows were filtered and reformatted for training. They keep their own licenses; this project's grant does not cover them.
+- **Cide 5.1 training data:** Cide 5.1 starts from Kani Otter 4.13's pretrained base (credited above) and was trained on the same coding datasets as Cide 4.5. Its terminal commands were adapted from tldr-pages (https://github.com/tldr-pages/tldr, commit 7a4d3dfb0afb8b74cb1307ae5063363ef5a1641d) and Microsoft's PowerShell-Docs (https://github.com/MicrosoftDocs/PowerShell-Docs, commit ebaa235784a688ec72ab642186c4c17460fb438b), both under the Creative Commons Attribution 4.0 International license (https://creativecommons.org/licenses/by/4.0/); PowerShell-Docs code samples are under the MIT License. The pages were filtered, reformatted and in part rewritten for training. They keep their own licenses; this project's grant does not cover them.
 - **External tokenizer:** the standalone root `tokenizer.json`, if present,
   is the Google Gemma tokenizer supplied for inspection. It is not B1's own
   tokenizer, is not used by the current training run, and is excluded from
   this project's grant. Its original terms apply independently.
+- **Website 3D libraries:** Manifold and Babylon.js (Apache-2.0), three.js, react-three-fiber,
+  drei and a component adapted from Lightswind UI (MIT) keep their own terms.
+  See [site/third-party-notices.txt](site/third-party-notices.txt).
 
 Model outputs are not automatically assigned this repository's license.
 This license also does not establish that a model release satisfies every
 requirement of an open-source-AI definition.
+
+## Eight-language pilot
+
+Kani Multilingual 8 continues Kani Otter 4.12 and was trained in part on original annotations from Aya by Cohere For AI and its contributors (https://huggingface.co/datasets/CohereLabs/aya_dataset), revision f9ea04583f02a8f86404ff6c58bf75fe637df8a2, and OASST2 by OpenAssistant and its contributors (https://huggingface.co/datasets/OpenAssistant/oasst2), both licensed under Apache-2.0. Conversations were filtered, deduplicated, reformatted and sampled equally by language. Inherited Otter 4.12 source attributions, including SODA (CC BY 4.0), still apply.
 
 ## References
 

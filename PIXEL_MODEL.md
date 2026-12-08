@@ -1,6 +1,31 @@
 # Kani Pixels
 
-## Current model: Pixels v2
+## Browser generator: Pixels v3
+
+Open `/images/` from Kani's **Images** link. This uses the existing 77,532,547-parameter
+EDM U-Net checkpoint trained for 22,400 steps (2,867,200 image presentations). Its
+only learned subject is **anime face**. It generates native 64×64 PNGs, enlarged
+with nearest-neighbor scaling for display. It is not a general text-to-image model:
+there is no text encoder and no prompt box that pretends to control it.
+
+The browser runs classifier-free guidance at 2 with 16 or 32 Heun diffusion steps
+on WebGPU, using seeded Gaussian noise. Generate loads the weights on demand;
+ordinary chat does not load them. Download progress, cancellation, PNG download,
+and removal of cached model storage are available. Cancellation terminates the
+worker, including active generation/download; generating again creates a new one.
+
+`python -m kelus.export_pixels` exports the existing NPZ into an ONNX graph and
+310,113,280-byte external data file. No pretrained model or new Python runtime
+dependency was added. Serving/inference uses ONNX Runtime, so the image feature
+must not be described as framework-free. The large data file is ignored by Git,
+excluded from the Pages upload, and served through the existing GitHub model host.
+
+Validation: all checkpoint tensors accounted for, ONNX checker passed, an independent
+MLX forward pass agreed with native ONNX Runtime within 0.00001 maximum absolute
+error; Chrome generated and downloaded an actual 64×64 portrait. Sampler tests:
+`node --test web/test/pixels.test.mjs`.
+
+## Earlier model: Pixels v2
 
 The current image experiment is a 18.96M-parameter, class-conditioned diffusion
 transformer in `kelus/pixel_dit.py`. It finished 40,000 steps on 48,467 Open Images

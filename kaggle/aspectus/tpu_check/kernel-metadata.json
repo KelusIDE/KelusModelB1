@@ -1,0 +1,19 @@
+{
+  "id": "hashtagpro/kani-aspectus-2-check",
+  "title": "Kani Aspectus 2 Check",
+  "code_file": "kernel_tpu_check.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": true,
+  "enable_internet": false,
+  "dataset_sources": [
+    "hashtagpro/kani-aspectus-code",
+    "hashtagpro/kani-aspectus-openimages"
+  ],
+  "kernel_sources": [
+    "hashtagpro/kani-aspectus-data"
+  ],
+  "competition_sources": []
+}

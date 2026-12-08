@@ -86,13 +86,20 @@ def instruct(args):
         metadata = {'parent_steps': header.get('metadata', {}).get('steps', 0), 'parent_sha256': hashlib.sha256(Path(source).read_bytes()).hexdigest()}
     del states
     last_reply_only = args.last_reply_only or (args.resume and metadata.get('training_targets') == 'last assistant reply, earlier turns provide context')
+    balance_field = args.balance_field
+    if args.resume:
+        previous_field = metadata.get('balance_field')
+        if balance_field and balance_field != previous_field:
+            raise SystemExit('Resume balancing differs from the checkpoint.')
+        balance_field = previous_field
     dataset = Dataset(args.data, seed=args.seed, tokenizer=model.tokenizer, rust_tokenizer=args.rust_tokenizer,
-                      last_reply_only=last_reply_only)
+                      last_reply_only=last_reply_only, balance_field=balance_field)
     if args.resume and metadata.get('data_sha256') != dataset.fingerprint:
         raise SystemExit('Resume data differs from the checkpoint.')
     rng = np.random.default_rng(args.seed + optimizer.step_count)
     if args.validation_examples and args.validation_examples < len(dataset.validation):
-
+        if balance_field:
+            raise SystemExit('Field-balanced runs must validate on all explicitly selected validation rows; omit --validation-examples.')
         keep = np.sort(np.random.default_rng(2401).choice(len(dataset.validation), args.validation_examples, replace=False))
         dataset.validation = [dataset.validation[i] for i in keep]
     validation = lambda: mean_loss(params, config, cos, sin, dataset.validation_batches(args.batch, config.context))
@@ -104,7 +111,7 @@ def instruct(args):
                      'validation_examples': len(dataset.validation), 'dataset_tokens': dataset.token_count, 'educational_demo': True,
                      'validation_method': 'all assistant targets, overlap scored once', 'tokenizer': model.tokenizer.kind,
                      'training_targets': 'last assistant reply, earlier turns provide context' if last_reply_only else 'all assistant replies',
-                     'balanced_languages': False, 'trained_on': 'gpu (mlx)',
+                     'balanced_languages': bool(balance_field), 'balance_field': balance_field, 'trained_on': 'gpu (mlx)',
                      'tokenizer_backend': dataset.tokenizer_backend})
     best = initial
     if not best_path.exists() or args.overwrite:
@@ -336,6 +343,7 @@ def main():
     command.add_argument('--log-every', type=int, default=1000)
     command.add_argument('--validation-examples', type=int, help='validate on this many sampled examples (default: all)')
     command.add_argument('--rust-tokenizer', action='store_true', help='Use the local Rust BPE encoder for dataset preparation')
+    command.add_argument('--balance-field', help='Sample each value of this JSONL field equally; requires explicit splits')
     command.add_argument('--last-reply-only', action='store_true', help='Train the latest assistant turn while retaining previous turns as context')
     command.add_argument('--weights-only-best', action='store_true', help='Save best weights without optimizer; latest remains resumable')
     command.add_argument('--checkpoint-compression-level', type=int, choices=range(10), default=6,

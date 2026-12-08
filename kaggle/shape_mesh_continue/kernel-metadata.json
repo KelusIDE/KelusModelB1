@@ -1,0 +1,17 @@
+{
+  "id": "hashtagpro/kani-shape-mesh-continue",
+  "title": "Kani Shape Mesh Continue",
+  "code_file": "kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "hashtagpro/kani-shape-3-mesh-input",
+    "hashtagpro/kani-mesh-continuation-code"
+  ],
+  "kernel_sources": [
+    "hashtagpro/kani-shape-3-browser-mesh-pilot"
+  ]
+}
