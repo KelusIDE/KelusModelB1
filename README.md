@@ -4,7 +4,7 @@
   <a href="https://kani.kelus.org">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.svg">
-      <img src="assets/readme/hero-light.svg" width="100%" alt="Kani Otter 4.12: 205,588,480 parameters, 1,024-token context. Local chat, coding, web, CLI, and mobile clients.">
+      <img src="assets/readme/hero-light.svg" width="100%" alt="Kani Otter 4.13: 306,284,544 parameters, 1,024-token context. Local chat, coding, web, CLI, and mobile clients.">
     </picture>
   </a>
 </p>
@@ -33,9 +33,9 @@
 
 <!-- readme:badges -->
 <p align="center">
-  <img src="https://img.shields.io/badge/chat-Kani%20Otter%204.12-bce5d1?style=flat-square&amp;labelColor=151b18" alt="chat: Kani Otter 4.12">
-  <img src="https://img.shields.io/badge/code-Cide%204.5-bce5d1?style=flat-square&amp;labelColor=151b18" alt="code: Cide 4.5">
-  <img src="https://img.shields.io/badge/Android-0.5.12-bce5d1?style=flat-square&amp;labelColor=151b18" alt="Android: 0.5.12">
+  <img src="https://img.shields.io/badge/chat-Kani%20Otter%204.13-bce5d1?style=flat-square&amp;labelColor=151b18" alt="chat: Kani Otter 4.13">
+  <img src="https://img.shields.io/badge/code-Cide%205.1-bce5d1?style=flat-square&amp;labelColor=151b18" alt="code: Cide 5.1">
+  <img src="https://img.shields.io/badge/Android-0.5.15-bce5d1?style=flat-square&amp;labelColor=151b18" alt="Android: 0.5.15">
 </p>
 <!-- /readme:badges -->
 
@@ -57,23 +57,21 @@ project is not dependency-free.
 <!-- readme:releases -->
 | Model | Role | Parameters | Context | Weights |
 | :--- | :--- | ---: | ---: | ---: |
-| [Kani Otter 4.12](site/models/otter-4-12/b1.json) | Default chat | 205,588,480 | 1,024 tokens | 206.4 MB |
-| [Kani Multilingual 8](site/models/multilingual-8-v1/MODEL_CARD.md) | Experimental eight-language pilot; fluency unverified | 205,588,480 | 1,024 tokens | 206.4 MB |
-| [Cide 4.5](site/models/cide-4-5/b1.json) | Coding specialist | 205,588,480 | 4,096 tokens | 206.4 MB |
+| [Kani Otter 4.13](site/models/otter-4-13/b1.json) | Default chat | 306,284,544 | 1,024 tokens | 307.5 MB |
+| [Cide 5.1](site/models/cide-5-1/b1.json) | Coding specialist | 306,284,544 | 4,096 tokens | 307.5 MB |
 | [Kani Seal 3](site/model/b1.json) | Smaller chat model | 8,691,840 | 1,024 tokens | 34.8 MB |
-| [Kani Shape 1](site/models/shape-1/b1.json) | 3D models as STL files | 19,283,712 | 1,024 tokens | 19.5 MB |
 
 | Client | Version |
 | :--- | :--- |
-| Android / mobile source | 0.5.12 |
-| Node.js CLI | 0.18.0 |
-| VS Code extension | 0.17.0 |
+| Android / mobile source | 0.5.15 |
+| Node.js CLI | 0.20.0 |
+| VS Code extension | 0.19.0 |
 
 [Download the Android app](https://github.com/KelusIDE/KelusModelB1/releases/latest) · [Published model snapshot](https://github.com/KelusIDE/KelusModelB1/releases/tag/models-2026-11-05)
 
 Sizes describe the downloadable exports, not training checkpoints. Parameter counts and context windows describe the architecture, not benchmark performance.
 
-The API has a separate release configuration: `kani-otter-4.3`, `cide-2`, `kani-seal-3`. It does not automatically follow the browser or CLI default.
+The API has a separate release configuration: `kani-otter-4.12`, `cide-4.5`, `kani-otter-4.3`, `kani-seal-3`. It does not automatically follow the browser or CLI default.
 <!-- /readme:releases -->
 
 ## What is included
