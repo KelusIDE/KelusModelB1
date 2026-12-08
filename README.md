@@ -35,7 +35,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/chat-Kani%20Otter%204.13-bce5d1?style=flat-square&amp;labelColor=151b18" alt="chat: Kani Otter 4.13">
   <img src="https://img.shields.io/badge/code-Cide%205.1-bce5d1?style=flat-square&amp;labelColor=151b18" alt="code: Cide 5.1">
-  <img src="https://img.shields.io/badge/Android-0.5.15-bce5d1?style=flat-square&amp;labelColor=151b18" alt="Android: 0.5.15">
+  <img src="https://img.shields.io/badge/Android-0.5.16-bce5d1?style=flat-square&amp;labelColor=151b18" alt="Android: 0.5.16">
 </p>
 <!-- /readme:badges -->
 
@@ -63,7 +63,7 @@ project is not dependency-free.
 
 | Client | Version |
 | :--- | :--- |
-| Android / mobile source | 0.5.15 |
+| Android / mobile source | 0.5.16 |
 | Node.js CLI | 0.20.0 |
 | VS Code extension | 0.19.0 |
 
