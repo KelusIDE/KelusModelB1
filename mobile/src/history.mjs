@@ -15,12 +15,12 @@ export function restoreChats(value) {
 // The model reads a translated turn in English; the person keeps reading it in their own language.
 const inEnglish = message => message.english ? { ...message, content: message.english } : message;
 
-export function completedContext(messages) {
+export function completedContext(messages, { original = false } = {}) {
   const context = [];
   for (let i = 0; i + 1 < messages.length; i += 2) {
-    const user = inEnglish(messages[i]), assistant = inEnglish(messages[i + 1]);
+    const user = original ? messages[i] : inEnglish(messages[i]), assistant = original ? messages[i + 1] : inEnglish(messages[i + 1]);
     if (user.role === 'user' && assistant.role === 'assistant' && assistant.status === 'complete' &&
-        assistant.source !== 'search_unavailable' && assistant.content) {
+        !['search_unavailable', 'picture', 'picture_answer'].includes(assistant.source) && assistant.content) {
       // A searched answer goes back to the model as the answer alone, without the search line and the sources.
       const content = assistant.saved || (assistant.source === 'model_web' ? spokenAnswer(assistant.content) : assistant.content);
       context.push(user, { ...assistant, content });
@@ -30,7 +30,7 @@ export function completedContext(messages) {
 }
 
 export function storable(history) {
-  return history.map(chat => ({ ...chat, messages: chat.messages.map(({ saved, ...message }) => saved ? { ...message, content: saved } : message) }));
+  return history.map(chat => ({ ...chat, messages: chat.messages.map(({ saved, image, ...message }) => saved ? { ...message, content: saved } : message) }));
 }
 export function updateHistory(history, chat) {
   if (!chat.messages.length) return history;

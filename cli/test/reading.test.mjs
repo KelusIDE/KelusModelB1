@@ -86,9 +86,12 @@ test('a web answer that is not about the question or not from the results is not
   const sources = [{ title: 'Charles Sanders Peirce', url: 'https://example.org/peirce', text: results[0][1] }];
   const generate = async function* () { yield 'Charles Sanders Peirce was a British nobleman and banker. [1]'; };
   let text = '';
-  for await (const piece of searchedAnswer('Charles Sanders Peirce', 'who was Charles Sanders Peirce?', { generate, webAnswer: async () => ({ engine: 'web', sources }) })) text += piece;
+  for await (const piece of searchedAnswer('Charles Sanders Peirce', 'tell me about Charles Sanders Peirce', { generate, webAnswer: async () => ({ engine: 'web', sources }) })) text += piece;
   assert.ok(text.includes(NO_ANSWER) && !text.includes('nobleman'), text);
   assert.match(text, /Sources:\n\[1\] Charles Sanders Peirce — https:\/\/example\.org\/peirce$/);
+  text = '';  // "who was ...": the page's own sentence answers, so the made-up one never shows
+  for await (const piece of searchedAnswer('Charles Sanders Peirce', 'who was Charles Sanders Peirce?', { generate, webAnswer: async () => ({ engine: 'web', sources }) })) text += piece;
+  assert.match(text, /\n\nCharles Sanders Peirce was an American scientist, mathematician, logician, and philosopher\. \[1\]\n\nSources:/);
 });
 
 test('recipes are read from pages in other languages and from pages that run headings and words together', async () => {
@@ -119,4 +122,43 @@ test('a searched answer goes back into the chat as the answer alone', async () =
   const { spokenAnswer } = await import('../../site/reading.js');
   assert.equal(spokenAnswer('Searching the web for “otters”…\n\nOtters are mammals. [1]\n\nSources:\n[1] Otter — https://example.org/otter'), 'Otters are mammals. [1]');
   assert.equal(spokenAnswer('Otters are mammals.'), 'Otters are mammals.');
+});
+
+test('"what is NIW": English pages only, and the page that defines it answers in its own words', async () => {
+  const { searchedAnswer, sameLanguage, definition } = await import('../../site/reading.js');
+  const sources = [
+    { title: 'What is NIW/EB-2?', url: 'https://www.mcc.co.kr/en/us/niw', text: "What is NIW/EB-2? NIW (National Interest Waiver) is an employment-based Green Card category that evaluates an applicant's education, career, achievements, and expertise. It lets people self-petition." },
+    { title: 'Apa Itu NIW National Interest Waiver?', url: 'https://jangkargroups.co.id/niw', text: 'NIW (National Interest Waiver) adalah salah satu jalur imigrasi populer di Amerika Serikat yang memungkinkan tenaga profesional asing mendapatkan Green Card.' },
+    { title: 'NIW国家利益豁免移民是什么', url: 'https://m.apearth.com/article/detail/21317', text: '在美国的移民体系中,NIW(National Interest Waiver,国家利益豁免)是一种独特的移民途径,主要适用于那些能够为美国带来显著贡献的人才。' },
+    { title: 'Extending Your H1B Beyond Six Years with an Approved NIW Petition', url: 'https://legalservices.example/niw', text: 'National Interest Waiver (NIW) The NIW is a type of green card petition that allows individuals to self-petition.' },
+  ];
+  assert.deepEqual(sameLanguage(sources, 'what is NIW').map(s => s.url), [sources[0].url, sources[3].url]);
+  assert.equal(sameLanguage(sources, 'NIW가 뭐야?').length, 4, 'other languages keep every page');
+  let text = '';
+  const generate = () => { throw new Error('a definition needs no model'); };
+  for await (const piece of searchedAnswer('what is NIW', 'what is NIW', { generate, webAnswer: async () => ({ engine: 'web', sources }) })) text += piece;
+  assert.match(text, /^Searching the web for “what is NIW”…\n\nNIW \(National Interest Waiver\) is an employment-based Green Card category that evaluates an applicant's education, career, achievements, and expertise\. \[1\]\n\nSources:\n\[1\] What is NIW\/EB-2\? — https:\/\/www\.mcc\.co\.kr\/en\/us\/niw\n\[2\] Extending/);
+  assert.doesNotMatch(text, /国家|adalah/);
+  assert.equal(definition('who was Ada Lovelace?', [{ text: 'Ada Lovelace was an English mathematician. She wrote the first program.' }]).text,
+    'Ada Lovelace was an English mathematician. She wrote the first program.');
+  assert.equal(definition('what is the capital of France', [{ text: 'Paris is the capital of France.' }]), null, 'not a definition: the model answers');
+  assert.equal(definition('how do magnets work', [{ text: 'Magnets are objects.' }]), null);
+});
+
+test('an answer that copies the results, is empty or ends in a cut character is replaced', async () => {
+  const { searchedAnswer, copiesResults } = await import('../../site/reading.js');
+  const sources = [{ title: 'Moon landing', url: 'https://example.com/moon', text: 'Apollo 11 landed on the Moon on July 20, 1969. Neil Armstrong was the first person to walk on it.' }];
+  assert.ok(copiesResults('[1] Moon landing: Apollo 11 landed', [['Moon landing', 'x']]));
+  assert.ok(!copiesResults('Apollo 11 landed in 1969 [1].', [['Moon landing', 'x']]));
+  const run = async answer => {
+    let text = '';
+    for await (const piece of searchedAnswer('moon landing date', 'when did Apollo 11 land on the moon?', { generate: function* () { yield answer; }, webAnswer: async () => ({ engine: 'web', sources }) })) text += piece;
+    return text.split('\n\n')[1];
+  };
+  assert.match(await run('[1] Moon landing: Apollo 11 landed on the Moon'), /^Apollo 11 landed on the Moon on July 20, 1969\..* \[1\]$/);
+  assert.match(await run(''), /^Apollo 11 landed on the Moon/);
+  assert.equal(await run('Apollo 11 landed on the Moon on July 20, 1969 [1].�'), 'Apollo 11 landed on the Moon on July 20, 1969 [1].');
+  let empty = '';
+  for await (const piece of searchedAnswer('zzz', 'zzz', { generate: () => [], webAnswer: async () => ({ engine: 'web', text: '', sources: [] }) })) empty += piece;
+  assert.match(empty, /found nothing/);
 });

@@ -148,6 +148,26 @@ test('a valid key reaches the backend with the backend secret, the body unchange
   assert.ok(row.last_used > 0);
 });
 
+test('with a VPC service bound, requests go through it and never to BACKEND_URL', async t => {
+  const sent = network(t);
+  const through = [];
+  const env = environment({ BACKEND: { fetch: async (url, options) => { through.push({ url: String(url), options });
+    return new Response(JSON.stringify({ object: 'chat.completion', choices: [{ message: { content: 'Tunnel!' } }] }), { headers: { 'Content-Type': 'application/json' } }); } } });
+  const { key } = await makeKey(env);
+  const before = sent.length;
+  const response = await call(env, 'POST', '/v1/chat/completions', { token: key, body: { messages: [{ role: 'user', content: 'hi' }] } });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).choices[0].message.content, 'Tunnel!');
+  assert.equal(sent.length, before);
+  assert.equal(through.length, 1);
+  assert.equal(new URL(through[0].url).pathname, '/v1/chat/completions');
+  assert.equal(through[0].options.headers.Authorization, 'Bearer backend-secret');
+  env.BACKEND.fetch = async () => { throw new Error('tunnel down'); };
+  const down = await call(env, 'POST', '/v1/chat/completions', { token: key, body: { messages: [{ role: 'user', content: 'hi' }] } });
+  assert.equal(down.status, 502);
+  assert.equal((await down.json()).error.code, 'backend_unavailable');
+});
+
 test('streams pass straight through', async t => {
   network(t, () => new Response('data: {"choices":[{"delta":{"content":"Hi"}}]}\n\ndata: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } }));
   const env = environment();
@@ -215,7 +235,7 @@ test('a sleeping or unreachable backend gives a clear 503 or 502', async t => {
 test('the model list and preflight need no key', async () => {
   const env = environment();
   const models = await (await call(env, 'GET', '/v1/models')).json();
-  assert.deepEqual(models.data.map(m => m.id), ['kani-otter-4.3', 'cide-2', 'kani-seal-3']);
+  assert.deepEqual(models.data.map(m => m.id), ['kani-otter-4.12', 'cide-4.5', 'kani-otter-4.3', 'kani-seal-3']);
   const preflight = await call(env, 'OPTIONS', '/v1/chat/completions', { origin: 'https://someone.example' });
   assert.equal(preflight.status, 204);
   assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), '*');

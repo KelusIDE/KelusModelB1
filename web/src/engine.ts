@@ -8,6 +8,8 @@ import * as files from '../../site/attachments.js';
 import * as reading from '../../site/reading.js';
 import * as places from '../../site/places.js';
 import * as documents from '../../site/documents.js';
+import * as weather from '../../site/weather.js';
+import * as lookups from '../../site/lookups.js';
 
 export type Role = 'user' | 'assistant';
 export interface Turn { role: Role; content: string }
@@ -37,15 +39,20 @@ export interface Account {
   signInEmail(email: string, password: string): Promise<unknown>;
   createAccount(email: string, password: string): Promise<unknown>;
   resetPassword(email: string): Promise<unknown>;
+  sendCode(): Promise<unknown>;
+  checkCode(code: string): Promise<void>;
   signInWith(provider: 'google' | 'github'): Promise<unknown>;
   signOutUser(): Promise<unknown>;
   friendlyError(error: unknown): string;
 }
-export interface User { uid: string; email?: string | null; displayName?: string | null }
+export interface User { uid: string; email?: string | null; displayName?: string | null; emailVerified?: boolean; providerData?: { providerId: string }[]; getIdToken(): Promise<string> }
 export interface StoredTurn extends Turn { source?: string }
 export interface SavedChat { id: string; title?: string; messages?: StoredTurn[]; updatedAt?: { toDate(): Date } | null; pending?: boolean }
 
-export const loadModel = b1.loadModel as (base?: string) => Promise<Model>;
+export interface LookupsToday { used: number; limit: number; plan: string; at: number }
+export const setLookupToken = lookups.setLookupToken as (getter: (() => Promise<string>) | null) => void;
+export const lookupsToday = lookups.lookupsToday as () => LookupsToday | null;
+export const loadModel = b1.loadModel as (base?: string, fetcher?: typeof fetch) => Promise<Model>;
 // The same model on WebGPU (about four times faster), checked against the CPU's results first; null without WebGPU.
 export const gpuModel = gpu.gpuModel as (cpu: Model) => Promise<GpuModel | null>;
 export const prepareReply = b1.prepareReply as (model: Model, messages: Turn[], maxTokens: number) =>
@@ -66,6 +73,21 @@ export const searchedAnswer = reading.searchedAnswer as (query: string, question
 }) => AsyncIterable<string>;
 
 export interface Near { lat: number; lng: number }
+export interface WeatherAsk { where: string | null; when: string }
+export interface WeatherSky { main: string; description: string; icon: string; id: number }
+export interface WeatherResult {
+  status: 'found'; source: string; request: WeatherAsk; offset: number;
+  place: { name: string; region: string | null; country: string | null };
+  current: WeatherSky & { at: number; temp: number; feels: number; humidity: number; wind: number; windDeg: number; clouds: number; visibility: number | null; sunrise: number | null; sunset: number | null };
+  hours: (WeatherSky & { at: number; temp: number; pop: number })[];
+  days: (WeatherSky & { date: string; min: number; max: number; pop: number })[];
+}
+export type WeatherLookup = WeatherResult | { status: 'location' | 'none' | 'error'; request: WeatherAsk; message?: string };
+export const weatherRequest = weather.weatherRequest as (text: string) => WeatherAsk | null;
+export const weatherPhrase = weather.weatherPhrase as (ask: WeatherAsk) => string;
+export const findWeather = weather.findWeather as (ask: WeatherAsk, options: { locate: () => Promise<Near | null>; signal?: AbortSignal }) => Promise<WeatherLookup>;
+export const weatherText = weather.weatherText as (result: WeatherLookup, unit?: string) => string;
+export const storedWeatherUnit = weather.storedUnit as () => 'C' | 'F';
 export const PLACES_CALL = places.PLACES_CALL as RegExp;
 export const maybePlaces = places.maybePlaces as (text: string) => boolean;
 export const placesAnswer = places.placesAnswer as (call: RegExpMatchArray, options: { locate: () => Promise<Near | null>; signal?: AbortSignal }) => AsyncIterable<string>;
@@ -86,6 +108,16 @@ export const readAttachment = files.readAttachment as (file: File, options?: { r
 export const MAX_PAGES = documents.MAX_PAGES as number;
 export const prepareAttachments = files.prepareAttachments as (prompt: string, attached: Attachment[], tokenizer: unknown,
   context: number, maxTokens: number) => PreparedFiles;
+export const isInspection = files.isInspection as (prompt: string) => boolean;
+export const picturePixels = files.picturePixels as (blob: Blob, size: number, fit?: 'stretch' | 'contain') => Promise<Uint8Array>;
+
+// Kani Aspectus (site/aspectus.js): describes a picture on this device; loaded only when a picture is sent.
+export interface Seen { description: string; things: { name: string; probability: number }[] }
+export interface PictureModel { manifest: { name: string }; config: { image_size: number; question_format?: string }; parameterCount: number;
+  look(pixels: Uint8Array, options?: { style?: string; maxTokens?: number; beam?: number }): Seen;
+  answer(pixels: Uint8Array, question: string, options?: { maxTokens?: number; beam?: number }): string }
+export const loadPictureModel = (base: string) =>
+  import('../../site/aspectus.js').then(module => module.loadAspectus(base)) as Promise<PictureModel>;
 
 
 export const loadAccount = () => import('../../site/account.js') as unknown as Promise<Account>;

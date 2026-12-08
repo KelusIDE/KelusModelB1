@@ -1,10 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { decodeText, validateBatch, imageHeader, prepareAttachments, readAttachment, fileName } from '../../site/attachments.js';
+import { decodeText, validateBatch, imageHeader, prepareAttachments, readAttachment, fileName, picturePixels } from '../../site/attachments.js';
 import { Tokenizer, conversation } from '../../site/b1.js';
 const enc=new TextEncoder(), tokenizer=new Tokenizer(JSON.parse(await readFile(new URL('../../site/model/b1.json',import.meta.url))).tokenizer);
 const textFile=(name,text)=>decodeText(name,enc.encode(text));
+
+test('worksheet resize contains the whole image and preserves its aspect ratio', async () => {
+ const oldBitmap=globalThis.createImageBitmap,oldDocument=globalThis.document;
+ const draws=[];let closed=false;
+ globalThis.createImageBitmap=async()=>({width:300,height:100,close(){closed=true;}});
+ globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},drawImage(...args){draws.push(args.slice(1));},getImageData:()=>({data:new Uint8Array(160*160*4)})})})};
+ try{await picturePixels(new Blob(),160,'contain');assert.deepEqual(draws[0],[0,53,160,53]);assert.ok(closed);}
+ finally{globalThis.createImageBitmap=oldBitmap;globalThis.document=oldDocument;}
+});
 
 test('HTML is inspected as source and malicious markup stays literal text',async()=>{
  const source='<title>Demo</title>\n<h1>Hello</h1>\n<script>globalThis.__attachmentExecuted = true</script>\n<img src="https://invalid.example/tracker">';
@@ -68,6 +77,6 @@ test('decoded image pixels produce a labeled inspection and release the bitmap',
  const oldBitmap=globalThis.createImageBitmap, oldDocument=globalThis.document;let closed=false;
  globalThis.createImageBitmap=async()=>({width:2,height:2,close(){closed=true;}});
  globalThis.document={createElement:()=>({getContext:()=>({drawImage(){},getImageData:()=>({data:Uint8Array.of(255,0,0,255,0,0,255,255)})})})};
- try{const f=await readAttachment(new File([bytes],'test.png'));assert.equal(f.kind,'image');assert.match(f.report,/2 × 2/);assert.match(f.report,/#800080/);assert.match(f.report,/cannot read image text/);assert.ok(closed);}
+ try{const f=await readAttachment(new File([bytes],'test.png'));assert.equal(f.kind,'image');assert.match(f.report,/2 × 2/);assert.match(f.report,/#800080/);assert.match(f.report,/Pixel inspection only/);assert.ok(closed);}
  finally{globalThis.createImageBitmap=oldBitmap;globalThis.document=oldDocument;}
 });

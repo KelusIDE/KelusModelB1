@@ -18,7 +18,7 @@ const page = `(async () => {
   const b1 = await import('/site/b1.js'), { gpuModel } = await import('/site/gpu.js');
   await b1.enableKernels();
   const results = {};
-  for (const id of ['seal-3', 'otter-4-12']) {
+  for (const id of ['seal-3', 'otter-4-13']) {
     const cpu = await b1.loadModel('/mobile/public/models/' + id + '/');
     const gpu = await gpuModel(cpu);
     if (!gpu) return null;

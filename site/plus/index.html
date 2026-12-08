@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Kani Plus</title>
+    <meta name="description" content="Kani Plus by Kelus Corp.: more web lookups in Kani chat and more Kani API requests, for $5 a month.">
+    <link rel="icon" href="/seal-favicon.svg" type="image/svg+xml" sizes="any">
+    <link rel="icon" href="/seal-favicon-32.png" sizes="32x32" type="image/png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:opsz,wght@17..18,400..700&family=JetBrains+Mono:wght@400..700&display=swap">
+    <link rel="stylesheet" href="/developers/developers.css">
+    <link rel="stylesheet" href="/plus/plus.css">
+    <script type="module" src="/plus/plus.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="/"><img src="/seal-favicon.svg" alt="" width="24" height="24"> Kani</a>
+      <nav><a href="#plans">Plans</a><a href="#account">Your plan</a><a href="#terms">Billing terms</a><a href="/developers/">API</a><a href="/">Chat</a></nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <p class="eyebrow">Kani Plus · by Kelus Corp.</p>
+        <h1>More Kani for $5 a month.</h1>
+        <p class="lead">Kani chat and Cide run on your own device, free and without limits. Some things run on Kelus's
+          servers and cost us money for every use: web search, places and weather in chat, and the Kani API. Kani Plus
+          raises those daily limits and keeps Kani running.</p>
+      </section>
+
+      <section id="plans">
+        <h2>Plans</h2>
+        <table class="plans">
+          <thead><tr><th></th><th>Visitor</th><th>Free account</th><th class="pick">Kani Plus</th></tr></thead>
+          <tbody>
+            <tr><td>Chat and Cide (on your device)</td><td>Unlimited</td><td>Unlimited</td><td class="pick">Unlimited</td></tr>
+            <tr><td>Web search, places and weather in chat</td><td>10 a day</td><td>30 a day</td><td class="pick"><strong>500 a day</strong></td></tr>
+            <tr><td>Kani API requests</td><td>None</td><td>300 a day, 10 a minute per key</td><td class="pick"><strong>5,000 a day, 60 a minute per key</strong></td></tr>
+            <tr><td>Kani API queue</td><td></td><td>In order</td><td class="pick"><strong>Ahead of free requests</strong></td></tr>
+            <tr><td>Chat history across devices</td><td></td><td>Yes</td><td class="pick">Yes</td></tr>
+            <tr><td>Price</td><td>Free</td><td>Free</td><td class="pick"><strong>$5 a month</strong></td></tr>
+          </tbody>
+        </table>
+        <p class="hint">Daily limits reset at 00:00 UTC. Kani's models are small and can be wrong: Plus raises limits, not accuracy.</p>
+      </section>
+
+      <section id="account" class="card">
+        <h2>Your plan</h2>
+        <p id="thanks" class="thanks" hidden>Thank you! Your payment went through. Kani Plus turns on within a minute.</p>
+        <div id="signed-out" hidden>
+          <p>Sign in with your Kelus account (the same one as Kani chat, the Kani API and the Kelus IDE).</p>
+          <div class="row">
+            <button id="google" class="button">Continue with Google</button>
+            <button id="github" class="button">Continue with GitHub</button>
+          </div>
+          <form id="email-form" class="email">
+            <input id="email" type="email" autocomplete="email" placeholder="Email" required>
+            <input id="password" type="password" autocomplete="current-password" placeholder="Password" required>
+            <button class="button primary">Sign in</button>
+          </form>
+          <p class="hint">No account yet? Create one in <a href="/">Kani chat</a> (Sign in, then Create account), then come back.</p>
+        </div>
+        <div id="signed-in" hidden>
+          <p class="who"><span id="who"></span> <button id="sign-out" class="link">Sign out</button></p>
+          <p class="plan-line"><span id="plan-name" class="tag"></span> <span id="plan-detail"></span></p>
+          <p id="usage" class="hint"></p>
+          <div class="row">
+            <button id="upgrade" class="button primary" hidden>Get Kani Plus · $5/month</button>
+            <button id="manage" class="button" hidden>Manage billing</button>
+          </div>
+          <p class="hint">Payments go through Stripe. Kelus Corp. never sees or stores your card number.</p>
+        </div>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+      </section>
+
+      <section id="terms">
+        <h2>Billing terms</h2>
+        <ul class="terms">
+          <li>Kani Plus costs US$5 a month, charged when you subscribe and then every month on the same day. Taxes may be added where the law requires.</li>
+          <li>Cancel any time with <strong>Manage billing</strong>. You keep Plus until the end of the month you paid for, and you are not charged again.</li>
+          <li>Refunds: email <a href="mailto:help@kelus.org">help@kelus.org</a> within 14 days of a charge and we will refund it.</li>
+          <li>If a payment fails, Stripe tries again for a few days; if it still fails, the account goes back to the free plan.</li>
+          <li>Kani chat and Cide stay free. The Kani API runs on Kelus's own computer and is sometimes busy or offline; Plus has no uptime guarantee.</li>
+          <li>Questions: <a href="mailto:help@kelus.org">help@kelus.org</a>.</li>
+        </ul>
+      </section>
+    </main>
+    <footer>© Kelus Corp. · <a href="/">Kani chat</a> · <a href="/developers/">Kani API</a></footer>
+  </body>
+</html>

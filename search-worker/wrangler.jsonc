@@ -16,6 +16,17 @@
     "traces": { "enabled": false }
   },
 
+  "vars": {
+    "FIREBASE_PROJECT": "kelus-ide",
+    "ANON_DAILY_LOOKUPS": "10",
+    "DAILY_LOOKUPS": "30",
+    "PLUS_DAILY_LOOKUPS": "500"
+  },
+  // The Kani API's database: plans (Kani Plus) and web_usage (src/lookups.js counts daily lookups there).
+  "d1_databases": [
+    { "binding": "DB", "database_name": "kani-api", "database_id": "80b98999-2e7e-4a03-b8e4-c03963dc2d45" }
+  ],
+
   "ratelimits": [
     { "name": "PER_VISITOR", "namespace_id": "4101", "simple": { "limit": 10, "period": 60 } },
     { "name": "OVERALL", "namespace_id": "4102", "simple": { "limit": 60, "period": 60 } }

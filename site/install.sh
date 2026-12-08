@@ -4,14 +4,14 @@
 #   curl -fsSL https://kani.kelus.org/install.sh | sh
 #   curl -fsSL https://kani.kelus.org/install.sh | sh -s -- --with-cide
 #
-# Options: --with-cide       also download Cide, the coding model (206 MB more)
+# Options: --with-cide       also download Cide, the coding model (307 MB more)
 #          --no-models       install the program only
 #          --no-modify-path  never edit your shell startup file
 # Run it again to update. Downloads are checked against SHA-256 sums before use.
 set -eu
 
-VERSION='0.18.1'
-SHA256='77c6ae1598b6aa458a59aca1c286d24818cd9475844d7b6ef337850ed658254f'
+VERSION='0.20.0'
+SHA256='0b9a98e3e641ee167cd99ccf28bf87d7805ccf20a2edb2ce56a5a46a2f63fe92'
 REPOSITORY='https://github.com/KelusIDE/KelusModelB1'
 URL="${KANI_CLI_URL:-$REPOSITORY/releases/download/cli-v$VERSION/kani-cli-$VERSION.tar.gz}"
 KANI_HOME="${KANI_HOME:-$HOME/.kani}"
@@ -100,7 +100,8 @@ main() {
   done
 
   for model in $MODELS; do
-    say "Downloading the $model model (about 206 MB). This only happens once..."
+    size='307 MB'
+    say "Downloading the $model model (about $size). This only happens once..."
     node "$target/model-host/download.mjs" "$model" || die 'a model download failed. Run this installer again to continue.'
   done
 

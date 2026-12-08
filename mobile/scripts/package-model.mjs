@@ -9,7 +9,7 @@ import { modelBytes, validateManifest } from '../src/model-validation.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 
-const DEFAULTS = { 'otter-4-12': '../site/models/otter-4-12', 'seal-3': '../site/model' };
+const DEFAULTS = { 'otter-4-13': '../site/models/otter-4-13', 'multilingual-8-v1': '../site/models/multilingual-8-v1', 'seal-3': '../site/model' };
 const jobs = process.argv[2] ? { [process.argv[2]]: process.argv[3] } : DEFAULTS;
 const packaged = {};
 for (const [id, from] of Object.entries(jobs)) {

@@ -1,21 +1,27 @@
 [
   {
+    "id": "kani-otter-4.12",
+    "name": "Kani Otter 4.12",
+    "directory": "models/otter-4-12",
+    "about": "Newest chat model: general chat and writing. Looks things up on the web and on maps. Its own code is often wrong: send code requests to cide-4.5. 206M parameters, 1,024-token context."
+  },
+  {
+    "id": "cide-4.5",
+    "name": "Cide 4.5",
+    "directory": "models/cide-4-5",
+    "coding": true,
+    "about": "Code: Python, single-page websites and 19 programming languages; follows the chat. 206M parameters, 4,096-token context."
+  },
+  {
     "id": "kani-otter-4.3",
     "name": "Kani Otter 4.3",
     "directory": "models/otter-4-3",
-    "about": "General chat and writing. Looks things up on the web and on maps, and hands code requests to Cide 2. 88M parameters."
-  },
-  {
-    "id": "cide-2",
-    "name": "Cide 2",
-    "directory": "models/cide-2",
-    "coding": true,
-    "about": "Code: single-page websites and 19 programming languages. 88M parameters, 2,048-token context."
+    "about": "Older, smaller chat model, about twice as fast. 88M parameters, 1,024-token context."
   },
   {
     "id": "kani-seal-3",
     "name": "Kani Seal 3",
     "directory": "model",
-    "about": "Smaller and quicker. 8.7M parameters."
+    "about": "Smallest and quickest. 8.7M parameters."
   }
 ]

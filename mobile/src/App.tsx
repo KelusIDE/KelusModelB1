@@ -3,6 +3,7 @@ import { App as NativeApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 import { Share } from '@capacitor/share';
+import { Directory, Filesystem } from '@capacitor/filesystem';
 import { useChat } from './useChat';
 import { Icon } from './Icon';
 import { Copy, Reply } from './Reply';
@@ -16,6 +17,7 @@ import { EnglishWelcome, ModeSwitch, SpokenText, TutorCard, UNCLEAR, VoiceStatus
 import { canRecord, primeAudio, recordSpeech, speak, stopSpeaking, transcribe, type SpokenWord } from '../../web/src/voice';
 import { spokenFeedback, tutor } from '../../site/english.js';
 import { spokenAnswer } from '../../site/reading.js';
+import { picturePreview } from './picture-preview';
 import './english-app.css';
 
 type Tab = 'chat' | 'learn' | 'history' | 'settings';
@@ -32,6 +34,10 @@ export default function App() {
   const offer = updater.update && !updater.hidden && ['available', 'downloading', 'permission', 'installing', 'error'].includes(updater.phase) ? updater.update : null;
   const [tab, setTab] = useState<Tab>('chat');
   const [draft, setDraft] = useState('');
+  const [picture, setPicture] = useState<{ file: File; preview: string } | null>(null);
+  const [drawMode, setDrawMode] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null), pictureTurn = useRef(0);
   const [theme, setTheme] = useState<Theme>('system');
   const [themeReady, setThemeReady] = useState(false);
   const [search, setSearch] = useState('');
@@ -54,8 +60,9 @@ export default function App() {
   const coach = (feedback: string) => { if (feedback) void voice.ensure('speak').then(() => speak(feedback)).catch(() => {}); };
   const sendText = (text: string, heard?: SpokenWord[]) => {
     const note = english && words && text.trim() ? tutor(text.trim(), words, turn.current++) : undefined;
-    const id = kani.send(text, !english);
+    const id = picture && !english ? kani.sendPicture(text, picture.file, picture.preview) : kani.send(text, !english, drawMode && !english);
     if (!id) return null;
+    setPicture(null);
     if (note || heard) setNotes(all => ({ ...all, [id]: { note, heard } }));
     if (mode === 'speak') sayReplyTo.current = id;
     return { id, note };
@@ -122,7 +129,15 @@ export default function App() {
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = active && follow.current ? scroll.current.scrollHeight : 0;
   }, [kani.chat.messages, tab, active]);
-  const newChat = () => { if (kani.busy) return; kani.open(); setDraft(''); setTab('chat'); follow.current = true; };
+  const newChat = () => { if (kani.busy) return; pictureTurn.current++; setPicture(null); kani.open(); setDraft(''); setTab('chat'); follow.current = true; };
+  const attach = async (file?: File) => {
+    if (!file || kani.busy) return;
+    const turn = ++pictureTurn.current;
+    setPicking(true); kani.setError('');
+    try { const preview = await picturePreview(file); if (pictureTurn.current === turn) setPicture({ file, preview }); }
+    catch (error) { if (pictureTurn.current === turn) kani.setError((error as Error).message); }
+    finally { setPicking(false); }
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault(); follow.current = true;
     if (mode === 'speak') { primeAudio(); stopSpeaking(); }
@@ -134,6 +149,18 @@ export default function App() {
     try { await Share.share({ title: kani.chat.title, text, dialogTitle: 'Share this conversation' }); }
     catch (error) {
       if (!/cancel|abort/i.test(String(error))) kani.setError('Sharing is unavailable. You can still copy individual replies.');
+    }
+  };
+
+  // A drawn picture goes to the share sheet as a PNG in the app's cache (Save to Photos, Files, Drive, a message...).
+  const savePicture = async (url: string, seed: number) => {
+    try {
+      const blob = await (await fetch(url)).blob();
+      const data = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1] || ''); reader.onerror = () => reject(reader.error); reader.readAsDataURL(blob); });
+      const { uri } = await Filesystem.writeFile({ path: `kani-pixels-${seed}.png`, data, directory: Directory.Cache });
+      await Share.share({ title: 'Kani Pixels picture', files: [uri], dialogTitle: 'Save or share this picture' });
+    } catch (error) {
+      if (!/cancel|abort/i.test(String(error))) kani.setError('Could not save this picture. Try again, or take a screenshot.');
     }
   };
 
@@ -177,31 +204,35 @@ export default function App() {
           <div className="conversation-heading"><p>{kani.chat.model || modelName}</p><button className="copy" disabled={kani.busy} onClick={() => void share()}><Icon name="share" size={16} />Share</button></div>
           {kani.chat.messages.map(item => <article className={`message ${item.role}`} key={item.id}>
             {item.role === 'assistant' && <div className="speaker"><img src={otter} alt="" /><span>Kani</span></div>}
-            <div className="message-body">{item.role === 'user' ? notes[item.id]?.heard ? <SpokenText heard={notes[item.id].heard!} words={words} voice={voice} /> : <p>{item.content}</p> : item.content ? <Reply text={item.content} /> : item.status ? <p className="muted">{item.status === 'failed' ? 'No reply generated.' : 'Reply stopped.'}</p> : <div className="thinking" role="status"><span /><span /><span /><span className="sr-only">Kani is thinking</span></div>}</div>
+            <div className="message-body">{item.image && <img className={item.drawn ? 'chat-image drawn' : 'chat-image'} src={item.image} alt={item.drawn ? 'Picture drawn by Kani Pixels' : 'Attached image'} />}{item.role === 'user' ? notes[item.id]?.heard ? <SpokenText heard={notes[item.id].heard!} words={words} voice={voice} /> : <p>{item.content}</p> : item.content ? <Reply text={item.content} /> : item.status ? <p className="muted">{item.status === 'failed' ? 'No reply generated.' : 'Reply stopped.'}</p> : <div className="thinking" role="status"><span /><span /><span /><span className="sr-only">Kani is thinking</span></div>}</div>
             {item.role === 'user' && notes[item.id]?.note && <TutorCard note={notes[item.id].note!} voice={voice} />}
-            {item.role === 'assistant' && item.status && <div className="message-footer">{item.content && <Copy text={item.content} />}
-              <span>{item.status === 'stopped' ? 'Stopped' : item.status === 'failed' ? 'Reply failed' : item.source === 'local_calculator' ? 'Local calculator' : item.source === 'local_clock' ? 'Local clock' : item.source === 'search_unavailable' ? 'Web search is off' : item.source === 'cide_unavailable' ? 'Coding model is on the web' : item.source === 'model_web' ? 'Searched the web' : item.source === 'web' ? 'Wikipedia' : item.source === 'web_search' ? 'Web results' : item.source === 'places' ? 'Places search' : item.source === 'local_translator' ? 'Translated on this phone' : ''}</span>{item.english && <span>Translated on this phone</span>}</div>}
+            {item.role === 'assistant' && item.status && <div className="message-footer">{item.content && <Copy text={item.content} />}{item.drawn && item.image && <button className="copy" onClick={() => void savePicture(item.image!, item.drawn!.seed)}><Icon name="share" size={15} />Save picture</button>}
+              <span>{item.status === 'stopped' ? 'Stopped' : item.status === 'failed' ? 'Reply failed' : item.source === 'picture_answer' ? 'Aspectus · visual answer (experimental)' : item.source === 'picture' ? 'Aspectus 2 · image description' : item.source === 'pixels' ? (item.drawn ? `Kani Pixels v4 · ${item.drawn.width} × ${item.drawn.height} · seed ${item.drawn.seed}` : 'Kani Pixels v4') : item.source === 'local_calculator' ? 'Local calculator' : item.source === 'local_clock' ? 'Local clock' : item.source === 'search_unavailable' ? 'Web search is off' : item.source === 'cide_unavailable' ? 'Coding model is on the web' : item.source === 'model_web' ? 'Searched the web' : item.source === 'web' ? 'Wikipedia' : item.source === 'web_search' ? 'Web results' : item.source === 'places' ? 'Places search' : item.source === 'local_translator' ? 'Translated on this phone' : ''}</span>{item.english && <span>Translated on this phone</span>}</div>}
+            {item.source === 'picture_answer' && item.status === 'complete' && <p className="picture-limits">Reading, counting and arithmetic are unreliable. Check this experimental answer.</p>}
           </article>)}
         </div>}
       </main>
       <section className="composer-area" aria-label="Message Kani">
         {kani.loading && <div className="load-status" role="status"><div><span>{kani.loading}</span><span>{Math.round(kani.progress)}%</span></div><progress max="100" value={kani.progress} aria-label="Model loading" /></div>}
+        {kani.pictureStatus && <div className="load-status" role="status"><div><span>{kani.pictureStatus.label}</span><span>{Math.round(kani.pictureStatus.progress)}%</span></div><progress max="100" value={kani.pictureStatus.progress} aria-label="Aspectus loading" /></div>}
         {!kani.model && !kani.loading && <button className="reload" onClick={kani.reload}>Reload model</button>}
         <div className="composer-modes">
-          <ModeSwitch mode={mode} disabled={kani.busy || talking !== 'idle'} onChange={next => { stopSpeaking(); setMode(next); }} />
+          <ModeSwitch mode={mode} disabled={kani.busy || picking || talking !== 'idle'} onChange={next => { stopSpeaking(); setPicture(null); setMode(next); }} />
           {english && <VoiceStatus voice={voice} />}
         </div>
+        {picture && <div className="picture-preview"><img src={picture.preview} alt="Selected image" /><div><strong>{picture.file.name}</strong><small>Ask about this image, or send it for a description. Aspectus downloads about 200 MB on first use. Image stays on this device.</small></div><button type="button" className="icon-button" aria-label="Remove image" disabled={kani.busy} onClick={() => setPicture(null)}><Icon name="close" size={18} /></button></div>}
         <form className="composer" onSubmit={submit}>
+          {!english && <><input hidden ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={event => { void attach(event.target.files?.[0]); event.target.value = ''; }} /><button className="attach-picture" type="button" disabled={kani.busy || picking || drawMode} onClick={() => fileInput.current?.click()} aria-label="Attach image"><Icon name="image" size={21} /></button><button className={`attach-picture draw-toggle${drawMode ? ' on' : ''}`} type="button" disabled={kani.busy || Boolean(picture)} aria-pressed={drawMode} onClick={() => { setDrawMode(on => !on); textarea.current?.focus(); }} aria-label={drawMode ? 'Draw mode on: tap to chat again' : 'Draw a picture'}><Icon name="spark" size={21} /></button></>}
           <textarea ref={textarea} value={draft} onChange={e => setDraft(e.target.value)} aria-label="Message" rows={1} maxLength={6000}
-            placeholder={mode === 'train' ? 'Write in English. Kani checks it…' : mode === 'speak' ? 'Tap Speak, or type…' : "What's on your mind?"}
+            placeholder={mode === 'train' ? 'Write in English. Kani checks it…' : mode === 'speak' ? 'Tap Speak, or type…' : drawMode ? 'Describe a picture to draw…' : "What's on your mind?"}
             onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) { e.preventDefault(); if (sendText(draft)) setDraft(''); } }} />
           {mode === 'speak' && !kani.busy && <button type="button" className={`mic-button${talking === 'recording' ? ' live' : ''}`} style={{ '--level': level } as CSSProperties}
             disabled={!canRecord() || !words || !kani.model || !kani.ready || talking === 'checking'} onClick={() => void talk()} aria-label={talking === 'recording' ? 'Stop recording' : 'Speak'}>
             {talking === 'recording' ? '■ Done' : talking === 'checking' ? 'Listening…' : voice.state.listen === 'loading' ? 'Loading…' : '● Speak'}</button>}
           {kani.busy ? <button className="send-button" type="button" onClick={() => kani.stop()} aria-label="Stop generating"><Icon name="stop" size={20} /></button>
-            : <button className="send-button" type="submit" disabled={!draft.trim() || !kani.model || !kani.ready} aria-label="Send message"><Icon name="arrow" /></button>}
+            : <button className="send-button" type="submit" disabled={picking || !kani.ready || (!picture && (!draft.trim() || !kani.model))} aria-label="Send message"><Icon name="arrow" /></button>}
         </form>
-        <p className="composer-note">{kani.busy ? 'Thinking on your device…' : `${modelName} · Experimental. Check important answers.`}</p>
+        <p className="composer-note">{picking ? 'Opening image…' : kani.busy ? 'Thinking on your device…' : `${modelName} · Experimental. Check important answers.`}</p>
       </section>
     </>}
 
@@ -214,7 +245,7 @@ export default function App() {
       {!kani.history.length && <div className="empty-state"><Icon name="history" size={40} /><h2>A fresh start.</h2><p>Your conversations will appear here.</p><button className="primary" onClick={newChat}>Start a conversation</button></div>}
       {kani.history.length > 0 && !kani.history.some(c => c.title.toLowerCase().includes(search.toLowerCase())) && <p className="muted">No conversations match that search.</p>}
       <div className="history-list">{kani.history.filter(c => c.title.toLowerCase().includes(search.toLowerCase())).map(c => <div className="history-row" key={c.id}>
-        <button onClick={() => { kani.open(c); setDraft(''); setTab('chat'); follow.current = true; }} disabled={kani.busy}><strong>{c.title}</strong><small>{c.model} · {new Date(c.updated).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></button>
+        <button onClick={() => { pictureTurn.current++; setPicture(null); kani.open(c); setDraft(''); setTab('chat'); follow.current = true; }} disabled={kani.busy}><strong>{c.title}</strong><small>{c.model} · {new Date(c.updated).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</small></button>
         <button className="icon-button" disabled={kani.busy} aria-label={`Delete ${c.title}`} onClick={() => setDeleteId(c.id)}><Icon name="trash" size={18} /></button>
       </div>)}</div>
       {kani.history.length > 0 && <p className="storage-note">{kani.account.person?.verified ? 'Your conversations are saved on this device and in your Kelus account, where kani.kelus.org shows them too.' : 'Your latest 30 conversations are saved on this device. Sign in to a Kelus account to keep them there too.'}</p>}
@@ -239,7 +270,7 @@ export default function App() {
       <section className="settings-section"><h2><Icon name="spark" size={19} />Model</h2>
         <div className="model-options" role="radiogroup" aria-label="Model">{kani.models.map(m => <label key={m.id} className={`model-option ${kani.modelId === m.id ? 'selected' : ''}`}>
           <input type="radio" name="model" checked={kani.modelId === m.id} disabled={kani.busy} onChange={() => kani.chooseModel(m.id)} />
-          <span><strong>{m.name}</strong><small>{m.parameters > 20e6 ? 'Smarter answers, slower replies' : 'Faster replies, simpler answers'} · {(m.parameters / 1e6).toFixed(m.parameters > 20e6 ? 0 : 1)}M parameters · {Math.round(m.bytes / 1e6)} MB</small></span>
+          <span><strong>{m.name}</strong><small>{m.id === 'multilingual-8-v1' ? 'Eight-language pilot; can repeat or be incorrect' : m.parameters > 20e6 ? 'Larger model, slower replies' : 'Faster replies, simpler answers'} · {(m.parameters / 1e6).toFixed(m.parameters > 20e6 ? 0 : 1)}M parameters · {Math.round(m.bytes / 1e6)} MB</small></span>
         </label>)}</div></section>
       <section className="settings-section"><h2><Icon name="bolt" size={19} />Speed</h2>
         <label className="switch-row"><span><strong>Use the GPU</strong><small>{!kani.gpu ? 'Off: Kani runs on the CPU.'
@@ -250,7 +281,8 @@ export default function App() {
         <label className="switch-row"><span><strong>Search the web for facts</strong><small>When a question needs facts, Kani looks it up and answers with numbered sources; when you ask where to go, it finds places on a map service. Only the search words are sent, to Kani's search service or Wikipedia, never your conversation. For places near you, Kani asks for your location and sends it rounded to about a kilometre.</small></span>
           <input type="checkbox" role="switch" checked={kani.search} onChange={e => kani.setSearch(e.target.checked)} /></label></section>
       <section className="settings-section"><h2><Icon name="shield" size={19} />A quiet corner of the internet</h2><p>Messages and replies stay on this device. Signing in is optional: then your chats are also kept in your Kelus account, visible only to you. No ads or analytics.</p><p>{kani.search ? 'Kani runs offline; web search needs a connection.' : 'Web search is off. Kani generates replies on your device.'} Android checks GitHub for app updates without sending your chats. Image generation is not included.</p><p>In Learn, photos are read and translated on this phone. Looking a word up sends only that word, to Wiktionary or Tatoeba.</p><p>Train English and Speak English check your English with fixed grammar rules on this phone. Speak English downloads two open voice models once from Hugging Face (Whisper by OpenAI to listen, Kokoro by hexgrad to talk); they are not Kani’s own weights, and your voice never leaves the phone.</p></section>
-      <section className="settings-section"><h2><Icon name="spark" size={19} />Made from scratch. Still learning.</h2><p>Kani uses Kelus’s own trained model. It’s experimental: answers and generated code can be wrong.</p><p>Kani Otter 4.12 is the newest and smartest; Kani Seal 3 is smaller and quicker. Both run entirely on this phone. The model shown above is the one answering. Kani Otter 4.12 also learned from <a href="https://huggingface.co/datasets/allenai/soda" target="_blank" rel="noreferrer">SODA</a> by Kim et al. (2023), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. The dialogues were filtered and reformatted for training.</p></section>
+      <section className="settings-section"><h2><Icon name="spark" size={19} />Made from scratch. Still learning.</h2><p>Kani uses Kelus’s own trained model. It’s experimental: answers and generated code can be wrong.</p><p>Kani Otter 4.13 is the newest and smartest; Kani Seal 3 is smaller and quicker. The bundled models run entirely on this phone. The model shown above is the one answering. Kani Otter 4.13 was pretrained on FineWeb-Edu and SmolLM-Corpus (ODC-BY) and github-code-clean, and chat-tuned with SmolTalk and OASST1 (Apache-2.0) plus Otter 4.12’s data, which includes <a href="https://huggingface.co/datasets/allenai/soda" target="_blank" rel="noreferrer">SODA</a> by Kim et al. (2023), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. The dialogues were filtered and reformatted for training.</p></section>
+      <section className="settings-section"><h2>Eight-language experiment</h2><p>Kani Multilingual 8 is an experimental English, Korean, Japanese, Chinese, Spanish, French, German and Portuguese pilot. Replies can repeat or be incorrect; fluency is unverified. It receives your original chat messages directly, without a translation pack. It continues Otter 4.12 using filtered <a href="https://huggingface.co/datasets/CohereLabs/aya_dataset" target="_blank" rel="noreferrer">Aya</a> original annotations and <a href="https://huggingface.co/datasets/OpenAssistant/oasst2" target="_blank" rel="noreferrer">OASST2</a> (Apache-2.0).</p></section>
       <footer className="about"><span>kani<span className="brand-dot">.</span></span><p>Made with curiosity by Kelus<br />Version {updater.version.name || appVersion} · {Capacitor.getPlatform()}</p>
         <small>© {new Date().getFullYear()} Kelus Corp. All rights reserved.</small></footer>
     </main>}

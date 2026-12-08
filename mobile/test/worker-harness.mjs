@@ -20,7 +20,7 @@ globalThis.fetch = async (url, options) => {
     return new Response(JSON.stringify(PLACES));
   }
   if (String(url).startsWith('https://en.wikipedia.org/w/api.php?')) return new Response(JSON.stringify(EINSTEIN));
-  const bundled = String(url).match(/^https:\/\/kani\.test\/models\/(otter-4-12|seal-3)\/(b1\.json|b1\.bin)$/);
+  const bundled = String(url).match(/^https:\/\/kani\.test\/models\/(otter-4-13|seal-3|multilingual-8-v1)\/(b1\.json|b1\.bin)$/);
   if (!bundled) throw new Error('Unexpected network request: ' + url);
   return new Response(await readFile(new URL(`../public/models/${bundled[1]}/${bundled[2]}`, import.meta.url)));
 };

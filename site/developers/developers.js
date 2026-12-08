@@ -2,7 +2,7 @@
 
 import { watchUser, signInEmail, signInWith, signOutUser, friendlyError } from '../account.js';
 
-const API = location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('api') || 'https://kani-api.chatgpt-ai-5-2o2.workers.dev';
+const API = location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('api') || 'https://api.kelus.org';
 const $ = id => document.getElementById(id);
 let user = null;
 
@@ -20,7 +20,8 @@ async function call(method, path, body) {
 
 async function refresh() {
   const data = await call('GET', '/v1/keys');
-  $('usage').textContent = `Today: ${data.today} of ${data.daily_limit} requests used (resets 00:00 UTC). Keys: ${data.keys.length} of ${data.keys_limit}.`;
+  $('usage').textContent = `${data.plan === 'plus' ? 'Kani Plus' : 'Free plan'}. Today: ${data.today} of ${data.daily_limit.toLocaleString()} requests used (resets 00:00 UTC). Keys: ${data.keys.length} of ${data.keys_limit}.`
+    + (data.plan === 'plus' ? '' : ' More with Kani Plus: kani.kelus.org/plus');
   const rows = data.keys.map(key => {
     const row = document.createElement('tr');
     for (const text of [key.name, key.hint, when(key.created), when(key.last_used), key.requests.toLocaleString()]) {

@@ -111,6 +111,24 @@ export async function readAttachment(file, { readPdf } = {}) {
       report:`${bitmap.width} × ${bitmap.height} pixels · ${header.mime}\nAverage visible color (48 × 48 sample): ${color}\nPixel inspection only. The chat model cannot read image text, recognize objects or explain screenshots. Attach the source code or paste the text for those questions.` };
   } finally { bitmap.close(); }
 }
+/** The picture squeezed whole to size x size on white (as Kani Aspectus learned), as RGB bytes, rows top to bottom. */
+export async function picturePixels(blob, size, fit = 'stretch') {
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.fillStyle = '#fff'; context.fillRect(0, 0, size, size);
+    context.imageSmoothingEnabled = true; context.imageSmoothingQuality = 'high';
+    if (fit === 'contain') {
+      const scale = Math.min(size / bitmap.width, size / bitmap.height);
+      const width = Math.round(bitmap.width * scale), height = Math.round(bitmap.height * scale);
+      context.drawImage(bitmap, Math.floor((size - width) / 2), Math.floor((size - height) / 2), width, height);
+    } else context.drawImage(bitmap, 0, 0, size, size);
+    const data = context.getImageData(0, 0, size, size).data, rgb = new Uint8Array(size * size * 3);
+    for (let i = 0, j = 0; i < data.length; i += 4, j += 3) { rgb[j] = data[i]; rgb[j + 1] = data[i + 1]; rgb[j + 2] = data[i + 2]; }
+    return rgb;
+  } finally { bitmap.close(); }
+}
 export function inspection(files) {
   return files.map(f => `${f.name}\n${f.report}`).join('\n\n');
 }

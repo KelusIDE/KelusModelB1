@@ -1,0 +1,32 @@
+{
+  "model": "Kani Pixels Upscalers 1",
+  "kind": "pixels-sr",
+  "sr1": {
+    "graph": "sr1.onnx",
+    "weights": "sr1.data",
+    "weights_sha256": "e2d19fa1781f32de59848ae897753caac1566923fa609432bce95b9acd5db3f5",
+    "weights_bytes": 52783488,
+    "scale": 4,
+    "parameters": 26375683,
+    "steps": 36226,
+    "pictures_seen": 289808,
+    "sigma_data": 0.5,
+    "sigma_min": 0.002,
+    "sigma_max": 80.0,
+    "rho": 7.0,
+    "aug": 0.08,
+    "sample_steps": 20
+  },
+  "sr2": {
+    "graph": "sr2.onnx",
+    "weights": "sr2.data",
+    "weights_sha256": "58555e53094fde218a0716bda678b51681570f71ab518bf24fc129a556533b5a",
+    "weights_bytes": 3105536,
+    "scale": 4,
+    "parameters": 1554499,
+    "steps": 225246,
+    "pictures_seen": 3603936
+  },
+  "trained_from_scratch": true,
+  "data": "COCO 2017 train2017 photos"
+}

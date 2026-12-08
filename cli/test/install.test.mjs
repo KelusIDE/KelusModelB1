@@ -77,3 +77,39 @@ test('a changed download installs nothing', async () => {
     await assert.rejects(lstat(path.join(home, '.kani')));
   } finally { await rm(home, { recursive: true, force: true }); }
 });
+
+// Windows installer (install.ps1). It must run in Windows PowerShell 5.1, which has none of PowerShell 7's newer operators.
+// Set KANI_PWSH to a pwsh binary to also run it here; Windows-only parts (the registry PATH) are skipped off Windows.
+const pwsh = [process.env.KANI_PWSH, 'pwsh'].find(name => name && spawnSync(name, ['-NoProfile', '-Command', '1'], { stdio: 'ignore' }).status === 0);
+
+test('the Windows installer is pinned and avoids PowerShell 7-only syntax', async () => {
+  const { windows, version, sha256 } = await packed;
+  const text = await readFile(windows, 'utf8');
+  assert.doesNotMatch(text, /@(VERSION|SHA256)@/);
+  assert.ok(text.includes(`$Version = '${version}'`) && text.includes(`$Sha256 = '${sha256}'`));
+  const code = text.replace(/<#[\s\S]*?#>/g, '').split('\n').map(line => line.replace(/(^|\s)#.*$/, '')).join('\n');
+  assert.doesNotMatch(code, /\?\?|\?\.|\s(&&|\|\|)\s|-Parallel\b|\bclean\s*\{/, 'PowerShell 7-only syntax');
+  assert.doesNotMatch(code, /New-Item[^\n]*SymbolicLink/, 'symlinks need administrator rights on Windows');
+});
+
+test('the Windows installer installs, keeps models on update, and refuses a changed download', { skip: !pwsh && 'no pwsh here (set KANI_PWSH)' }, async () => {
+  const { windows, archive, version, out } = await packed;
+  const home = await mkdtemp(path.join(os.tmpdir(), 'kani-win-'));
+  const run = (url, ...options) => spawnSync(pwsh, ['-NoProfile', '-File', windows, ...options], { encoding: 'utf8', env: { ...process.env, KANI_HOME: path.join(home, 'Kani'), KANI_CLI_URL: url } });
+  try {
+    const old = path.join(home, 'Kani/cli-0.0.1/site/models/otter-4-12');
+    await mkdir(old, { recursive: true });
+    await writeFile(path.join(old, 'b1.bin'), 'weights');
+    const result = run(`file://${archive}`, '-NoModels', '-NoModifyPath');
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, new RegExp(`Installed Kani CLI ${version.replaceAll('.', '\\.')}`));
+    assert.equal(await readFile(path.join(home, `Kani/cli-${version}/site/models/otter-4-12/b1.bin`), 'utf8'), 'weights');
+    await assert.rejects(lstat(path.join(home, 'Kani/cli-0.0.1')));
+    assert.match(await readFile(path.join(home, 'Kani/bin/kani.cmd'), 'utf8'), new RegExp(`node "%~dp0\\.\\.\\\\cli-${version.replaceAll('.', '\\.')}\\\\cli\\\\kani\\.mjs" %\\*`));
+    const bad = path.join(out, 'bad-windows.tar.gz');
+    await writeFile(bad, 'not the release');
+    const refused = run(`file://${bad}`, '-NoModels', '-NoModifyPath');
+    assert.equal(refused.status, 1);
+    assert.match(refused.stdout + refused.stderr, /checksum/);
+  } finally { await rm(home, { recursive: true, force: true }); }
+});

@@ -1,0 +1,1 @@
+export{n as PBRMaterialLoadingAdapter}from"./BabylonViewer-Dsv6-iXA.js";

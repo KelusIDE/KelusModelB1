@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { Worker } from 'node:worker_threads';
 import { modelBytes, validateManifest } from '../src/model-validation.mjs';
 const manifest = JSON.parse(await readFile(new URL('../public/models/seal-3/b1.json', import.meta.url)));
-const otter = JSON.parse(await readFile(new URL('../public/models/otter-4-12/b1.json', import.meta.url)));
+const otter = JSON.parse(await readFile(new URL('../public/models/otter-4-13/b1.json', import.meta.url)));
 test('packaged model is valid; truncated weights and corrupt tensor layouts fail', () => {
   validateManifest(manifest, manifest.parameters * 4);
   assert.throws(() => validateManifest(manifest, manifest.parameters * 4 - 4));
@@ -55,7 +55,7 @@ test('real worker loads bundled weights, streams a reply, and answers the next t
   assert.equal((await next).source, 'search_unavailable');
 });
 
-test('Kani Otter 4.12 is packaged as int8: about a quarter of float32, and a damaged layout is refused', () => {
+test('Kani Otter 4.13 is packaged as int8: about a quarter of float32, and a damaged layout is refused', () => {
   assert.equal(otter.quantization, 'int8-per-channel');
   validateManifest(otter, modelBytes(otter));
   assert.ok(modelBytes(otter) < otter.parameters * 4 / 3.5, `${modelBytes(otter)} bytes`);
@@ -64,7 +64,7 @@ test('Kani Otter 4.12 is packaged as int8: about a quarter of float32, and a dam
   assert.throws(() => validateManifest({ ...otter, tensors: moved }, modelBytes(otter)));
   assert.throws(() => validateManifest({ ...otter, quantization: 'int4' }, modelBytes(otter)));
 });
-test('the real worker loads Kani Otter 4.12, answers, and finds places near you', { timeout: 180000 }, async t => {
+test('the real worker loads Kani Otter 4.13, answers, and finds places near you', { timeout: 180000 }, async t => {
   const worker = new Worker(new URL('./worker-harness.mjs', import.meta.url));
   t.after(() => worker.terminate());
   const events = [];
@@ -73,8 +73,8 @@ test('the real worker loads Kani Otter 4.12, answers, and finds places near you'
     worker.on('error', reject);
   });
   const ready = until(e => e.type === 'ready');
-  worker.postMessage({ type: 'load', base: 'https://kani.test/models/otter-4-12/' });
-  assert.equal((await ready).model.name, 'Kani Otter 4.12');
+  worker.postMessage({ type: 'load', base: 'https://kani.test/models/otter-4-13/' });
+  assert.equal((await ready).model.name, 'Kani Otter 4.13');
   const done = until(e => e.type === 'done' && e.id === 'hello');
   worker.postMessage({ type: 'generate', id: 'hello', messages: [{ role: 'user', content: 'Write a Python function that adds two numbers.' }] });
   await done;
@@ -101,4 +101,29 @@ test('the real worker loads Kani Otter 4.12, answers, and finds places near you'
   const off = until(e => e.type === 'done' && e.id === 'pizza-off');
   worker.postMessage({ type: 'generate', id: 'pizza-off', search: false, messages: [{ role: 'user', content: 'any good pizza places near me?' }] });
   assert.equal((await off).source, 'search_unavailable');
+});
+
+
+test('experimental multilingual bundle loads with its own identity and produces tokens offline', { timeout: 120000 }, async t => {
+  const candidate = JSON.parse(await readFile(new URL('../public/models/multilingual-8-v1/b1.json', import.meta.url)));
+  assert.equal(candidate.language_training.fluency_verified, false);
+  assert.equal(candidate.language_training.languages.length, 8);
+  assert.notEqual(candidate.weights_sha256, otter.weights_sha256);
+  const worker = new Worker(new URL('./worker-harness.mjs', import.meta.url));
+  t.after(() => worker.terminate());
+  const until = predicate => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => done(new Error('Multilingual worker timed out')), 110000);
+    function done(error, event) { clearTimeout(timer); worker.off('message', receive); worker.off('error', failed); error ? reject(error) : resolve(event); }
+    function receive(event) { if (event.type === 'error') done(new Error(event.error)); else if (predicate(event)) done(null, event); }
+    function failed(error) { done(error); }
+    worker.on('message', receive); worker.on('error', failed);
+  });
+  const ready = until(e => e.type === 'ready');
+  worker.postMessage({ type: 'load', base: 'https://kani.test/models/multilingual-8-v1/' });
+  const loaded = await ready;
+  assert.equal(loaded.model.name, 'Kani Multilingual 8 (experimental)');
+  assert.equal(loaded.model.sha256, candidate.weights_sha256);
+  const token = until(e => e.type === 'token' && e.id === 'multilingual' && e.text.length > 0);
+  worker.postMessage({ type: 'generate', id: 'multilingual', search: false, messages: [{ role: 'user', content: 'Write a short paragraph about rain.' }] });
+  assert.ok((await token).text.length > 0);
 });

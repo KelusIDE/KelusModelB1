@@ -19,7 +19,27 @@ export const MAX_SAVED_MESSAGES = 200;
 export const watchUser = callback => onAuthStateChanged(auth, callback);
 export const signInEmail = (email, password) => signInWithEmailAndPassword(auth, email, password);
 export const createAccount = (email, password) => createUserWithEmailAndPassword(auth, email, password);
-export const resetPassword = email => sendPasswordResetEmail(auth, email);
+
+// Kelus's own emails (6-digit codes, password resets) go through the API gateway and Resend.
+const EMAIL_API = (location.hostname === '127.0.0.1' && new URLSearchParams(location.search).has('emulators') ? 'http://127.0.0.1:8787' : 'https://kani-api.chatgpt-ai-5-2o2.workers.dev') + '/v1/auth/email/';
+async function emailRequest(path, body, token) {
+  const response = await fetch(EMAIL_API + path, { method: 'POST', body: JSON.stringify(body),
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw Object.assign(new Error(data.error?.message || 'Kelus email is not available right now.'), { status: response.status, reason: data.error?.code });
+  return data;
+}
+export const sendCode = async () => emailRequest('code', {}, await auth.currentUser.getIdToken());
+export async function checkCode(code) {
+  await emailRequest('code/check', { code }, await auth.currentUser.getIdToken());
+  await auth.currentUser.reload();
+  await auth.currentUser.getIdToken(true);
+}
+// If our email is down, Firebase can still send a reset link of its own.
+export const resetPassword = email => emailRequest('reset', { email }).catch(error => {
+  if (error.status >= 500 || !error.status) return sendPasswordResetEmail(auth, email);
+  throw error;
+});
 export const signInWith = provider => signInWithPopup(auth, provider === 'github' ? new GithubAuthProvider() : new GoogleAuthProvider());
 export const signOutUser = () => signOut(auth);
 

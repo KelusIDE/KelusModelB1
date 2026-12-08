@@ -1,0 +1,47 @@
+{
+  "model": "Kani Pixels v4",
+  "kind": "edm-unet-text",
+  "size": 64,
+  "channels": 128,
+  "mults": [
+    1,
+    2,
+    2,
+    4
+  ],
+  "blocks": 2,
+  "attention": [
+    16,
+    8
+  ],
+  "parameters": 90798467,
+  "sigma_data": 0.5,
+  "sigma_min": 0.002,
+  "sigma_max": 80,
+  "rho": 7,
+  "sample_steps": 32,
+  "guidance": 3.0,
+  "text_encoder": {
+    "model": "otter-4-13",
+    "source_checkpoint_sha256": "2ca2ba8e8ac16cbea990748bdfb47d698959e7073100fabefb4362cd0e7b01b6",
+    "layers": 16,
+    "width": 1024,
+    "max_tokens": 62
+  },
+  "weights_sha256": "70d431436bf41c36aa890ab822022d4f41e78b224d423673a52763b4e7f418be",
+  "weights_bytes": 181533696,
+  "weights_dtype": "float16",
+  "steps": 199497,
+  "pictures_seen": 25535616,
+  "graph": "denoiser-any.onnx",
+  "shapes": [
+    [
+      64,
+      64
+    ],
+    [
+      64,
+      112
+    ]
+  ]
+}

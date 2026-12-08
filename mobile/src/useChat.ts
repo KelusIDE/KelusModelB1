@@ -5,9 +5,16 @@ import { completedContext, restoreChats, storable, updateHistory } from './histo
 import { browserLocation } from '../../site/places.js';
 import type { Chat, Message, ModelInfo, WorkerReply } from './types';
 import InferenceWorker from './inference.worker?worker&inline';
+import PictureWorker from './picture.worker?worker&inline';
+// Not inline: the worker finds the bundled Otter 4.13 (its prompt reader) beside the app's own files.
+import PixelsWorker from '../../web/src/pixels.worker?worker';
+import { pictureRequest, pictureSubject } from '../../web/src/pictureRequest.mjs';
+import { promptProblem } from '../../web/src/pixelsPrompt.mjs';
+import { pixelsLabel } from '../../web/src/pixelsLabel';
+import { validatePicture } from './picture-job.mjs';
 import { loadWeights } from './load-weights.mjs';
 import { id as newId } from './id';
-import { chatLanguage, languageName, previousLanguage, translationAsk, translationReply, type Ask } from './learn/ask';
+import { chatTranslation, languageName, previousLanguage, translationAsk, translationReply, type Ask } from './learn/ask';
 import { canTranslate, translate, translateReply } from './learn/translate';
 import { mergeChats } from './sync.mjs';
 import type { Person, RemoteChat } from './account';
@@ -29,15 +36,16 @@ export function useChat() {
   const [progress, setProgress] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [pictureStatus, setPictureStatus] = useState<{ label: string; progress: number } | null>(null);
 
   const [search, setSearchState] = useState(true);
 
   const [models, setModels] = useState<ModelChoice[]>([]);
-  const [modelId, setModelId] = useState('otter-4-12');
+  const [modelId, setModelId] = useState('otter-4-13');
 
   const [gpu, setGpuState] = useState(true);
   const state = useRef({ chat, history, ready: false, model: null as ModelInfo | null, worker: null as Worker | null,
-    request: '', wrap: '', writes: Promise.resolve(), disposed: false, loadAbort: null as AbortController | null, search: true, modelId: 'otter-4-12',
+    request: '', wrap: '', pictureWorker: null as Worker | null, writes: Promise.resolve(), disposed: false, loadAbort: null as AbortController | null, search: true, modelId: 'otter-4-13',
     gpu: true, gpuFailed: false,
 
     account: null as AccountModule | null, person: null as Person | null, stopChats: null as (() => void) | null,
@@ -102,7 +110,7 @@ export function useChat() {
     const r = state.current, id = r.request;
     if (!id) return;
     show({ ...r.chat, updated: Date.now(), messages: r.chat.messages.map(m => m.id === id ? { ...m, status, source, ...(saved && { saved }) } : m) });
-    r.request = ''; r.wrap = ''; setBusy(false); persist();
+    r.request = ''; r.wrap = ''; setPictureStatus(null); setBusy(false); persist();
   }, [show, persist]);
   const load = useCallback(() => {
     const r = state.current;
@@ -134,13 +142,13 @@ export function useChat() {
 
       if (data.type === 'locate' && data.id === r.request) void browserLocation().then(near => { if (r.worker === worker) worker.postMessage({ type: 'location', near }); });
       if (data.type === 'error' && (!data.id || data.id === r.request)) {
-        setError(data.error); setLoading(''); finish('failed');
+        setError(data.error); setLoading(''); if (!r.pictureWorker) finish('failed');
       }
-      if (data.type === 'gpu-lost') { r.gpuFailed = true; setError(data.error); finish('failed'); load(); }
+      if (data.type === 'gpu-lost') { r.gpuFailed = true; setError(data.error); if (!r.pictureWorker) finish('failed'); load(); }
     };
     worker.onerror = () => {
       if (r.worker !== worker) return;
-      r.model = null; setModel(null); setLoading(''); setError('Kani stopped unexpectedly. Tap Reload model to try again.'); finish('failed');
+      r.model = null; setModel(null); setLoading(''); setError('Kani stopped unexpectedly. Tap Reload model to try again.'); if (!r.pictureWorker) finish('failed');
     };
     void loadWeights(new URL(`models/${r.modelId}/`, document.baseURI).href, (progress: number, label: string) => {
       if (r.worker === worker && !r.disposed) { setLoading(label); setProgress(progress); }
@@ -153,6 +161,11 @@ export function useChat() {
   const stop = useCallback((background = false) => {
     const r = state.current;
     if (!r.request) return;
+    if (r.pictureWorker) {
+      r.pictureWorker.terminate(); r.pictureWorker = null;
+      finish('stopped', 'picture_answer');
+      return;
+    }
     r.worker?.terminate(); r.worker = null; r.model = null; setModel(null);
     finish('stopped');
     if (!background) load(); else setLoading('Paused while the app is in the background.');
@@ -194,7 +207,7 @@ export function useChat() {
       if (gpuSetting === 'off') { r.gpu = false; setGpuState(false); }
       const available = Object.entries(index as Record<string, Omit<ModelChoice, 'id'>>).map(([id, info]) => ({ id, ...info }));
       setModels(available);
-      const preferred = [saved, 'otter-4-12', available[0]?.id].find(id => id && available.some(m => m.id === id));
+      const preferred = [saved, 'otter-4-13', available[0]?.id].find(id => id && available.some(m => m.id === id));
       if (preferred) { r.modelId = preferred; setModelId(preferred); }
       load();
     });
@@ -202,7 +215,7 @@ export function useChat() {
       if (!isActive) stop(true);
       else if (!r.worker) load();
     });
-    return () => { r.disposed = true; r.loadAbort?.abort(); r.worker?.terminate(); void subscription.then(handle => handle.remove()); };
+    return () => { r.disposed = true; r.loadAbort?.abort(); r.worker?.terminate(); r.pictureWorker?.terminate(); void subscription.then(handle => handle.remove()); };
   }, [load, show, stop, applyRemote]);
   useEffect(() => {
     let live = true, unwatch: (() => void) | undefined;
@@ -214,27 +227,29 @@ export function useChat() {
     return () => { live = false; unwatch?.(); state.current.stopChats?.(); };
   }, [follow]);
   // The new user message's id, or false when nothing was sent.
-  // `wrap`: answer a message in another language through the phone's translator, since Kani only understands English.
-  const send = (text: string, wrap = false): string | false => {
+  const send = (text: string, wrap = false, drawing = false): string | false => {
     const r = state.current;
     if (!text.trim() || !r.ready || !r.model || r.request || !r.worker) return false;
     if (text.length > 6000) { setError('Please keep each message under 6,000 characters.'); return false; }
     if (r.chat.messages.length >= 100) { setError('This conversation is full. Start a new chat to continue.'); return false; }
     const user: Message = { id: newId(), role: 'user', content: text.trim(), status: 'complete' };
-    const id = newId(), messages = [...completedContext(r.chat.messages), user];
+    const id = newId(), messages = [...completedContext(r.chat.messages, { original: r.modelId === 'multilingual-8-v1' }), user];
     show({ ...r.chat, model: r.model.name, title: r.chat.messages.length ? r.chat.title : text.trim().slice(0, 48),
       updated: Date.now(), messages: [...r.chat.messages, user, { id, role: 'assistant', content: '' }] });
     r.request = id; setBusy(true); setError('');
 
     const say = (content: string) => show({ ...r.chat, messages: r.chat.messages.map(m => m.id === id ? { ...m, content } : m) });
+    // "draw a lake", "make a banana image", or anything while the Draw button is on: Kani Pixels v4 + the 1080p
+    // upscalers draw it on this phone's GPU.
+    const drawAsk = drawing ? pictureSubject(text) : pictureRequest(text);
+    if (drawAsk) { draw(id, drawAsk, say); return user.id; }
     const answer = (ask: Ask) => void translate(ask.text, ask.from, ask.to).then(out => translationReply(ask, out), (error: Error) => error.message).then(content => {
       if (r.request !== id) return;
       say(content);
       finish('complete', 'local_translator');
     });
-    const ask = canTranslate() ? translationAsk(text) : null;
+    const { ask, language } = chatTranslation(text, r.modelId, wrap, canTranslate(), previousLanguage(r.chat.messages));
     if (ask) { answer(ask); return user.id; }
-    const language = wrap && canTranslate() ? chatLanguage(text, previousLanguage(r.chat.messages)) : null;
     if (language) {
       // The first message in a language downloads its pack, which takes a while, so say so instead of showing dots.
       const slow = setTimeout(() => { if (r.request === id) say(`Getting the ${languageName(language)} translation pack (about 30 MB, over Wi-Fi). This only happens once.`); }, 2000);
@@ -259,7 +274,58 @@ export function useChat() {
     r.worker.postMessage({ type: 'generate', id, messages, search: r.search });
     return user.id;
   };
+  const draw = (id: string, subject: string, say: (content: string) => void) => {
+    const r = state.current, problem = promptProblem(subject);
+    if (problem) { say(problem); finish('complete', 'pixels'); return; }
+    const worker = new PixelsWorker(); r.pictureWorker = worker;
+    const close = () => { worker.terminate(); if (r.pictureWorker === worker) r.pictureWorker = null; };
+    setPictureStatus({ label: pixelsLabel({ phase: 'prepare', current: 0, total: 1 }), progress: 0 });
+    worker.onmessage = ({ data }) => {
+      if (r.disposed || r.pictureWorker !== worker || r.request !== id) return;
+      if (data.type === 'progress') setPictureStatus({ label: pixelsLabel(data), progress: Math.min(100, data.current / Math.max(1, data.total) * 100) });
+      if (data.type === 'done') {
+        const content = `Here is a ${data.width} × ${data.height} picture of “${data.prompt}”, drawn on this phone by Kani Pixels v4 and enlarged by Kelus’s own upscalers. It is experimental: scenes, landscapes and colors come out best; food, animals, faces and text are often smudges.`;
+        show({ ...r.chat, messages: r.chat.messages.map(m => m.id === id ? { ...m, content, image: URL.createObjectURL(data.blob), drawn: { seed: data.seed, width: data.width, height: data.height } } : m) });
+        close(); finish('complete', 'pixels');
+      }
+      if (data.type === 'error') { close(); say(data.message); finish('failed', 'pixels'); }
+    };
+    worker.onerror = () => {
+      if (r.pictureWorker !== worker || r.request !== id) return;
+      close(); say('Kani Pixels stopped. Your phone may be low on memory. Close other apps and try again.'); finish('failed', 'pixels');
+    };
+    worker.postMessage({ prompt: subject, seed: crypto.getRandomValues(new Uint32Array(1))[0], steps: 32, size: 'hd' });
+  };
   const open = (next = blank()) => { if (!state.current.request) { show(next); setError(''); } };
+  const sendPicture = (question: string, file: File, preview: string): string | false => {
+    const r = state.current;
+    if (!r.ready || r.request) return false;
+    try { validatePicture(file); } catch (error) { setError((error as Error).message); return false; }
+    if (question.length > 6000) { setError('Keep the image question under 6,000 characters.'); return false; }
+    if (r.chat.messages.length >= 100) { setError('This conversation is full. Start a new chat to continue.'); return false; }
+    const user: Message = { id: newId(), role: 'user', content: `[Image: ${file.name.slice(0, 100)}]\n${question.trim() || 'Describe this image.'}`, image: preview, status: 'complete' };
+    const id = newId();
+    show({ ...r.chat, title: r.chat.messages.length ? r.chat.title : (question.trim() || 'Image conversation').slice(0, 48),
+      model: r.model?.name || 'Kani', updated: Date.now(), messages: [...r.chat.messages, user, { id, role: 'assistant', content: '' }] });
+    r.request = id; r.wrap = ''; setBusy(true); setError('');
+    const worker = new PictureWorker(); r.pictureWorker = worker;
+    const close = () => { worker.terminate(); if (r.pictureWorker === worker) r.pictureWorker = null; };
+    worker.onmessage = ({ data }) => {
+      if (r.disposed || r.pictureWorker !== worker || data.id !== r.request) return;
+      if (data.type === 'status') setPictureStatus({ label: data.label, progress: data.progress });
+      if (data.type === 'result') {
+        show({ ...r.chat, messages: r.chat.messages.map(m => m.id === id ? { ...m, content: data.text } : m) });
+        close(); finish('complete', data.source);
+      }
+      if (data.type === 'error') { close(); setError(data.error); finish('failed', 'picture_answer'); }
+    };
+    worker.onerror = () => {
+      if (r.pictureWorker !== worker || r.request !== id) return;
+      close(); setError('Aspectus stopped. Your phone may be low on memory. Close other apps and try again.'); finish('failed', 'picture_answer');
+    };
+    worker.postMessage({ id, file, question });
+    return user.id;
+  };
   const remove = (id: string) => {
     const r = state.current;
     if (r.request) return;
@@ -290,6 +356,6 @@ export function useChat() {
     signOut: () => attempt(async a => { await a.signOutEverywhere(); await follow(null); }),
     canUseGoogle: () => state.current.account?.canUseGoogle() ?? false,
   };
-  return { chat, history, ready, model, loading, progress, busy, error, setError, send, open, remove, stop, reload: load, search, setSearch, models, modelId, chooseModel, gpu, setGpu,
+  return { chat, history, ready, model, loading, progress, pictureStatus, busy, error, setError, send, sendPicture, open, remove, stop, reload: load, search, setSearch, models, modelId, chooseModel, gpu, setGpu,
     account: { ready: accountReady, person, sync, ...accountActions } };
 }

@@ -1,0 +1,47 @@
+{
+  "cide-qwen-v1": {
+    "asset": "cide-qwen-v1.231b84908901ac3c.onnx_data",
+    "sha256": "231b84908901ac3c2f481532ce7a549f52858fdabdd6805701cd87fed8bf1b37",
+    "bytes": 876936192,
+    "tag": "models-specialists-2026-11-22",
+    "filename": "model_q4f16.onnx_data",
+    "directory": "models/cide-qwen-v1/onnx",
+    "contentType": "application/octet-stream"
+  },
+  "ort-webgpu-1-31-dev": {
+    "asset": "ort-webgpu-1-31-dev.49871f5a44095197.wasm",
+    "sha256": "49871f5a4409519797e127440868a6d1923339d9185907f301a5b2a1d90af082",
+    "bytes": 26861777,
+    "tag": "models-specialists-2026-11-22",
+    "filename": "ort-wasm-simd-threaded.asyncify.wasm",
+    "directory": "models/onnxruntime-web-1.31.0-dev.20260914",
+    "contentType": "application/wasm"
+  },
+  "pixels-v3": {
+    "asset": "denoiser.data",
+    "sha256": "02209ae8fb8859233597598db56ae9ac8db682ff773fb69d70aa99162ca5c4f2",
+    "bytes": 310113280,
+    "tag": "models-pixels-v3-2026-11-22",
+    "filename": "denoiser.data",
+    "directory": "models/pixels-v3",
+    "contentType": "application/octet-stream"
+  },
+  "pixels-v4": {
+    "asset": "denoiser.data",
+    "sha256": "70d431436bf41c36aa890ab822022d4f41e78b224d423673a52763b4e7f418be",
+    "bytes": 181533696,
+    "tag": "models-pixels-v4-2026-11-28",
+    "filename": "denoiser.data",
+    "directory": "models/pixels-v4",
+    "contentType": "application/octet-stream"
+  },
+  "pixels-sr-1": {
+    "asset": "sr1.data",
+    "sha256": "e2d19fa1781f32de59848ae897753caac1566923fa609432bce95b9acd5db3f5",
+    "bytes": 52783488,
+    "tag": "models-pixels-sr-1-2026-11-29",
+    "filename": "sr1.data",
+    "directory": "models/pixels-sr-1",
+    "contentType": "application/octet-stream"
+  }
+}

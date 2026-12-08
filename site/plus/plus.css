@@ -1,0 +1,10 @@
+/* Kani Plus page: the developers page's styles (developers.css) plus the plan table and status line. */
+.plans td, .plans th { vertical-align: top; }
+.plans th.pick, .plans td.pick { background: color-mix(in srgb, #2563eb 7%, transparent); }
+.plans th.pick { color: #1d4ed8; }
+.plan-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 4px; }
+.thanks { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, #16a34a 12%, transparent); }
+.terms li { margin: 6px 0; }
+@media (max-width: 640px) {
+  .plans { display: block; overflow-x: auto; }
+}

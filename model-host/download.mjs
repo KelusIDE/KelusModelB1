@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import catalog from './catalog.json' with { type: 'json' };
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const ALIASES = { latest: 'otter-4-12', cide: 'cide-4-5' };
+const ALIASES = { latest: 'otter-4-13', cide: 'cide-5-1' };
 
 async function matches(file, model) {
   try { if ((await stat(file)).size !== model.bytes) return false; }
@@ -26,7 +26,7 @@ export async function downloadModel(id, { root = ROOT, fetcher = fetch, models =
   const temporary = destination + '.' + randomUUID() + '.download';
   let file;
   try {
-    const url = `https://github.com/${catalog.repository}/releases/download/${catalog.tag}/${model.asset}`;
+    const url = `https://github.com/${catalog.repository}/releases/download/${model.tag ?? catalog.tag}/${model.asset}`;
     const response = await fetcher(url, { signal: AbortSignal.timeout(30 * 60 * 1000) });
     if (!response.ok || !response.body) throw new Error(`${id}: download failed (${response.status}).`);
     file = await open(temporary, 'wx');

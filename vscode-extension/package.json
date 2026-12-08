@@ -1,8 +1,8 @@
 {
   "name": "kani",
   "displayName": "Kani",
-  "description": "Chat with Kani Otter 4.12 and draw with Kani Painter, models trained from scratch by Kelus Corp., running on your computer.",
-  "version": "0.17.0",
+  "description": "Chat with Kani Otter 4.13 and draw with Kani Painter, models trained from scratch by Kelus Corp., running on your computer.",
+  "version": "0.19.0",
   "publisher": "kelus",
   "license": "Apache-2.0",
   "icon": "media/icon.png",

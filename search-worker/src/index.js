@@ -1,3 +1,4 @@
+import { countLookup, limitMessage, quotaHeaders, UPGRADE } from './lookups.js';
 
 
 
@@ -236,18 +237,95 @@ async function places(query, near, env, origin, extra = {}) {
   }
 }
 
+
+// ---------------------------------------------------------------- weather (OpenWeather, free 2.5 endpoints)
+const OPENWEATHER = 'https://api.openweathermap.org';
+const ICON = /^\d\d[dn]$/;
+const round1 = x => Math.round(Number(x) * 10) / 10;
+
+async function openWeather(path, params, env) {
+  const url = new URL(path, OPENWEATHER);
+  url.search = new URLSearchParams({ ...params, appid: env.OPENWEATHER_API_KEY }).toString();
+  const upstream = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  if (!upstream.ok) {
+    await upstream.body?.cancel();
+    const error = new Error('upstream'); error.status = upstream.status; throw error;
+  }
+  return JSON.parse(await readLimited(upstream.body, MAX_UPSTREAM));
+}
+
+function condition(list) {
+  const w = Array.isArray(list) ? list[0] : null;
+  return { main: clean(w?.main, 40) || 'Clear', description: clean(w?.description, 80) || '', icon: ICON.test(w?.icon) ? w.icon : '01d', id: Number(w?.id) || 800 };
+}
+
+/** Current weather plus the next 24 hours and up to 5 days for a rounded point or a place name. Nothing is logged but timings. */
+async function weather(body, env, origin) {
+  const started = Date.now();
+  try {
+    let point = nearPoint(body.near), label = null;
+    const where = clean(body.where, 100);
+    if (!point) {
+      if (!where) return reply({ error: 'Send {"near": {"lat": ..., "lng": ...}} or {"where": "city"}.' }, 400, origin);
+      const found = await openWeather('/geo/1.0/direct', { q: where, limit: '1' }, env);
+      const place = Array.isArray(found) ? found[0] : null;
+      if (!place || !Number.isFinite(place.lat) || !Number.isFinite(place.lon)) return reply({ status: 'none', where }, 200, origin);
+      point = { latitude: Math.round(place.lat * 100) / 100, longitude: Math.round(place.lon * 100) / 100 };
+      label = { name: clean(place.name, 80), region: clean(place.state, 80) || null, country: clean(place.country, 8) || null };
+    }
+    const at = { lat: String(point.latitude), lon: String(point.longitude), units: 'metric' };
+    const [now, forecast] = await Promise.all([openWeather('/data/2.5/weather', at, env), openWeather('/data/2.5/forecast', at, env)]);
+    const offset = Number(now?.timezone) || Number(forecast?.city?.timezone) || 0;
+    const list = Array.isArray(forecast?.list) ? forecast.list.slice(0, 40) : [];
+    const hours = list.slice(0, 8).map(entry => ({ at: Number(entry.dt), temp: round1(entry.main?.temp), pop: Math.round((Number(entry.pop) || 0) * 100), ...condition(entry.weather) }));
+    const days = new Map();
+    const dayOf = seconds => new Date((seconds + offset) * 1000).toISOString().slice(0, 10);
+    for (const entry of list) {
+      const key = dayOf(Number(entry.dt)), hour = new Date((Number(entry.dt) + offset) * 1000).getUTCHours();
+      const day = days.get(key) || { date: key, min: Infinity, max: -Infinity, pop: 0, pick: null, pickHour: 99 };
+      day.min = Math.min(day.min, Number(entry.main?.temp_min ?? entry.main?.temp));
+      day.max = Math.max(day.max, Number(entry.main?.temp_max ?? entry.main?.temp));
+      day.pop = Math.max(day.pop, Math.round((Number(entry.pop) || 0) * 100));
+      if (Math.abs(hour - 13) < Math.abs(day.pickHour - 13)) { day.pick = condition(entry.weather); day.pickHour = hour; }
+      days.set(key, day);
+    }
+    const today = dayOf(Number(now?.dt) || Date.now() / 1000);
+    const current = { at: Number(now?.dt) || 0, temp: round1(now?.main?.temp), feels: round1(now?.main?.feels_like), humidity: Math.round(Number(now?.main?.humidity) || 0),
+      wind: round1(now?.wind?.speed), windDeg: Math.round(Number(now?.wind?.deg) || 0), clouds: Math.round(Number(now?.clouds?.all) || 0),
+      visibility: Number.isFinite(now?.visibility) ? now.visibility : null, sunrise: Number(now?.sys?.sunrise) || null, sunset: Number(now?.sys?.sunset) || null, ...condition(now?.weather) };
+    if (days.has(today)) { const d = days.get(today); d.min = Math.min(d.min, current.temp); d.max = Math.max(d.max, current.temp); }
+    else days.set(today, { date: today, min: current.temp, max: current.temp, pop: 0, pick: condition(now?.weather) });
+    const place = label || { name: clean(now?.name, 80) || clean(forecast?.city?.name, 80) || 'Your area', region: null, country: clean(now?.sys?.country, 8) || null };
+    const result = { status: 'found', source: 'OpenWeather', place, offset, current, hours,
+      days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6)
+        .map(d => ({ date: d.date, min: round1(d.min), max: round1(d.max), pop: d.pop, ...(d.pick || condition(null)) })) };
+    console.log(JSON.stringify({ event: 'weather', by: label ? 'name' : 'point', ms: Date.now() - started }));
+    return reply(result, 200, origin, { 'Cache-Control': 'private, max-age=300' });
+  } catch (error) {
+    if (error instanceof RangeError) return reply({ error: 'Send a valid location.' }, 400, origin);
+    console.error(JSON.stringify({ event: 'weather_failed', error: error.name, status: error.status || null, ms: Date.now() - started }));
+    if (error.status === 401) return reply({ error: 'Weather is not set up correctly yet.' }, 503, origin);
+    if (error.status === 429) return reply({ error: 'Too many weather lookups right now. Try again in a minute.' }, 429, origin);
+    return reply({ error: error.name === 'TimeoutError' ? 'The weather service timed out.' : 'Weather is unavailable right now.' }, 502, origin);
+  }
+}
+
 export default {
-  async fetch(request, env) {
+  fetch: (request, env, ctx) => handle(request, env, ctx),
+};
+
+async function handle(request, env, ctx) {
+  {
     const requestOrigin = request.headers.get('Origin') || '';
     const origin = ALLOWED_ORIGINS.has(requestOrigin) || (env.DEV_ORIGIN && requestOrigin === env.DEV_ORIGIN) ? requestOrigin : null;
     const { pathname } = new URL(request.url);
 
     if (pathname === '/map' && request.method === 'GET') return staticMap(request, env);
-    if (pathname !== '/search' && pathname !== '/places') return reply({ error: 'Not found.' }, 404, origin);
+    if (pathname !== '/search' && pathname !== '/places' && pathname !== '/weather') return reply({ error: 'Not found.' }, 404, origin);
     if (request.method === 'OPTIONS') {
       if (!origin) return new Response(null, { status: 403 });
       return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST',
-        'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' } });
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400', Vary: 'Origin' } });
     }
     if (request.method !== 'POST') return reply({ error: 'Use POST.' }, 405, origin, { Allow: 'POST, OPTIONS' });
 
@@ -263,12 +341,14 @@ export default {
       if (!perVisitor.success || !overall.success) return reply({ error: 'Too many searches. Wait a minute and try again.' }, 429, origin, { 'Retry-After': '60' });
     }
     if (pathname === '/search' && !env.LANGSEARCH_API_KEY) return reply({ error: 'Web search is not set up yet.' }, 503, origin);
+    if (pathname === '/weather' && !env.OPENWEATHER_API_KEY) return reply({ error: 'Weather is not set up yet.' }, 503, origin);
 
     const length = Number(request.headers.get('Content-Length'));
     if (!(length > 0 && length <= MAX_BODY)) return reply({ error: 'Send a small JSON body: {"query": "..."}.' }, 413, origin);
-    let query, near, what, where;
+    let query, near, what, where, weatherBody;
     try {
       const body = JSON.parse(await readLimited(request.body, MAX_BODY));
+      if (pathname === '/weather') weatherBody = body ?? {};
       query = body.query;
       near = pathname === '/places' ? nearPoint(body.near) : null;
       what = clean(body.what, MAX_QUERY);
@@ -277,8 +357,16 @@ export default {
       return reply({ error: 'Send JSON: {"query": "...", "near": {"lat": ..., "lng": ...}} (near is optional).' }, 400, origin);
     }
     query = typeof query === 'string' ? query.trim() : '';
-    if (!query || query.length > MAX_QUERY) return reply({ error: `Use a query of 1–${MAX_QUERY} characters.` }, 400, origin);
-    if (pathname === '/places') return places(query, near, env, origin, { what, where, self: new URL(request.url).origin });
+    if (!weatherBody && (!query || query.length > MAX_QUERY)) return reply({ error: `Use a query of 1–${MAX_QUERY} characters.` }, 400, origin);
+    // Each lookup costs money upstream: count it against the asker's daily allowance (lookups.js).
+    const quota = await countLookup(request, env, ctx);
+    if (quota && !quota.allowed) {
+      return reply({ error: limitMessage(quota, env), code: 'daily_limit_reached', plan: quota.plan, limit: quota.limit, upgrade: UPGRADE }, 429, origin,
+        { ...quotaHeaders(quota), 'Retry-After': String(Math.ceil((Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z') + 86400000 - Date.now()) / 1000)) });
+    }
+    const counted = async answer => { const r = await answer; for (const [k, v] of Object.entries(quotaHeaders(quota))) r.headers.set(k, v); return r; };
+    if (weatherBody) return counted(weather(weatherBody, env, origin));
+    if (pathname === '/places') return counted(places(query, near, env, origin, { what, where, self: new URL(request.url).origin }));
 
     const started = Date.now();
     try {
@@ -302,10 +390,10 @@ export default {
         return url ? [{ title: clean(page.name, 200), url, text: clean(page.text ?? page.snippet, MAX_TEXT), date: clean(page.datePublished, 40) || null }] : [];
       });
       console.log(JSON.stringify({ event: 'search', results: results.length, ms: Date.now() - started }));
-      return reply({ source: 'LangSearch', results }, 200, origin);
+      return reply({ source: 'LangSearch', results }, 200, origin, quotaHeaders(quota));
     } catch (error) {
       console.error(JSON.stringify({ event: 'search_failed', error: error.name, ms: Date.now() - started }));
       return reply({ error: error.name === 'TimeoutError' ? 'Web search timed out.' : 'Web search is unavailable right now.' }, 502, origin);
     }
-  },
-};
+  }
+}

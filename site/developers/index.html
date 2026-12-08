@@ -16,7 +16,7 @@
   <body>
     <header class="top">
       <a class="brand" href="/"><img src="/seal-favicon.svg" alt="" width="24" height="24"> Kani</a>
-      <nav><a href="#keys">Keys</a><a href="#quickstart">Quickstart</a><a href="#reference">Reference</a><a href="/">Chat</a></nav>
+      <nav><a href="#keys">Keys</a><a href="#quickstart">Quickstart</a><a href="#reference">Reference</a><a href="/plus/">Plus</a><a href="/">Chat</a></nav>
     </header>
 
     <main>
@@ -25,10 +25,12 @@
         <h1>Put Kani in your own app.</h1>
         <p class="lead">Chat completions in the same format as OpenAI's API, so existing code and SDKs work by changing the
           base URL and key. Kani models are small and trained from scratch; they can be wrong, so check what matters.</p>
+        <p class="hint">Beta: Kani answers one request at a time from Kelus's own computer, so it is sometimes busy or offline.</p>
         <ul class="facts">
           <li><strong>Free</strong> 300 requests a day per account</li>
           <li><strong>10</strong> requests a minute per key</li>
-          <li><strong>3</strong> models: chat, code, and quick</li>
+          <li><strong>Kani Plus</strong> 5,000 a day, 60 a minute, first in the queue · <a href="/plus/">$5/month</a></li>
+          <li><strong>4</strong> models: chat, code, older chat and quick</li>
         </ul>
       </section>
 
@@ -68,32 +70,32 @@
 
       <section id="quickstart">
         <h2>Quickstart</h2>
-        <p>Base URL <code>https://kani-api.chatgpt-ai-5-2o2.workers.dev/v1</code>. Send your key as
+        <p>Base URL <code>https://api.kelus.org/v1</code>. Send your key as
           <code>Authorization: Bearer hpk-...</code>.</p>
         <div class="tabs" role="tablist">
           <button role="tab" aria-selected="true" data-tab="curl">curl</button>
           <button role="tab" aria-selected="false" data-tab="python">Python</button>
           <button role="tab" aria-selected="false" data-tab="javascript">JavaScript</button>
         </div>
-        <pre data-panel="curl"><code>curl https://kani-api.chatgpt-ai-5-2o2.workers.dev/v1/chat/completions \
+        <pre data-panel="curl"><code>curl https://api.kelus.org/v1/chat/completions \
   -H "Authorization: Bearer $KANI_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model": "kani-otter-4.3", "messages": [{"role": "user", "content": "Write a haiku about otters."}]}'</code></pre>
+  -d '{"model": "kani-otter-4.12", "messages": [{"role": "user", "content": "Write a haiku about otters."}]}'</code></pre>
         <pre data-panel="python" hidden><code># pip install openai
 import os
 from openai import OpenAI
 
-client = OpenAI(base_url="https://kani-api.chatgpt-ai-5-2o2.workers.dev/v1", api_key=os.environ["KANI_API_KEY"])
+client = OpenAI(base_url="https://api.kelus.org/v1", api_key=os.environ["KANI_API_KEY"])
 reply = client.chat.completions.create(
-    model="kani-otter-4.3",
+    model="kani-otter-4.12",
     messages=[{"role": "user", "content": "Write a haiku about otters."}],
 )
 print(reply.choices[0].message.content)</code></pre>
         <pre data-panel="javascript" hidden><code>// Node 18+, on your server: never put the key in a web page.
-const response = await fetch('https://kani-api.chatgpt-ai-5-2o2.workers.dev/v1/chat/completions', {
+const response = await fetch('https://api.kelus.org/v1/chat/completions', {
   method: 'POST',
   headers: { Authorization: `Bearer ${process.env.KANI_API_KEY}`, 'Content-Type': 'application/json' },
-  body: JSON.stringify({ model: 'kani-otter-4.3', messages: [{ role: 'user', content: 'Write a haiku about otters.' }] }),
+  body: JSON.stringify({ model: 'kani-otter-4.12', messages: [{ role: 'user', content: 'Write a haiku about otters.' }] }),
 });
 const reply = await response.json();
 console.log(reply.choices[0].message.content);</code></pre>
@@ -104,9 +106,10 @@ console.log(reply.choices[0].message.content);</code></pre>
         <table class="models">
           <thead><tr><th>Model</th><th>Good for</th></tr></thead>
           <tbody>
-            <tr><td><code>kani-otter-4.3</code> <span class="tag">default</span></td><td>General chat and writing. Looks things up on the web and on maps, and hands code requests to Cide 2. 88M parameters.</td></tr>
-            <tr><td><code>cide-2</code></td><td>Code: single-page websites and 19 programming languages. 88M parameters, 2,048-token context.</td></tr>
-            <tr><td><code>kani-seal-3</code></td><td>Smaller and quicker. 8.7M parameters.</td></tr>
+            <tr><td><code>kani-otter-4.12</code> <span class="tag">default</span></td><td>Newest chat model: general chat and writing. Looks things up on the web and on maps. Its own code is often wrong: send code requests to <code>cide-4.5</code>. 206M parameters, 1,024-token context.</td></tr>
+            <tr><td><code>cide-4.5</code></td><td>Code: Python, single-page websites and 19 programming languages; follows the chat. 206M parameters, 4,096-token context.</td></tr>
+            <tr><td><code>kani-otter-4.3</code></td><td>Older, smaller chat model, about twice as fast. 88M parameters, 1,024-token context.</td></tr>
+            <tr><td><code>kani-seal-3</code></td><td>Smallest and quickest. 8.7M parameters.</td></tr>
           </tbody>
         </table>
 
@@ -114,8 +117,8 @@ console.log(reply.choices[0].message.content);</code></pre>
         <table class="params">
           <tbody>
             <tr><td><code>messages</code></td><td>Required. <code>user</code> and <code>assistant</code> turns, last one from the user, up to 64 messages and 8,000 characters each. <code>system</code> messages are accepted and ignored: Kani has no system prompt.</td></tr>
-            <tr><td><code>model</code></td><td>One of the models above. Default <code>kani-otter-4.3</code>.</td></tr>
-            <tr><td><code>max_tokens</code></td><td>Longest reply, 1 to 2,048 tokens, within the model's context. Default 512; 2,048 for <code>cide-2</code>. <code>max_completion_tokens</code> works too.</td></tr>
+            <tr><td><code>model</code></td><td>One of the models above. Default <code>kani-otter-4.12</code>.</td></tr>
+            <tr><td><code>max_tokens</code></td><td>Longest reply, 1 to 2,048 tokens, within the model's context. Default 512; 2,048 for <code>cide-4.5</code>. <code>max_completion_tokens</code> works too.</td></tr>
             <tr><td><code>temperature</code></td><td>0 to 2. Default 0: the same question gets the same answer. Above 0, Kani samples and the settings below apply.</td></tr>
             <tr><td><code>top_p</code></td><td>Above 0, up to 1. Samples only from the likeliest tokens that together hold this share of the probability. Default 1.</td></tr>
             <tr><td><code>top_k</code></td><td>1 to 200. Samples only from this many likeliest tokens. Default 30.</td></tr>
@@ -140,8 +143,8 @@ console.log(reply.choices[0].message.content);</code></pre>
           <tbody>
             <tr><td><code>401</code></td><td>Missing, wrong or deleted key.</td></tr>
             <tr><td><code>400</code> / <code>404</code></td><td>A request Kani can't take, or an unknown model. The message says which.</td></tr>
-            <tr><td><code>429</code></td><td>Over 10 requests a minute per key, or 300 a day per account (resets 00:00 UTC). Wait for <code>Retry-After</code>.</td></tr>
-            <tr><td><code>502</code> / <code>503</code></td><td>Kani is waking up or busy. Retry after a few seconds.</td></tr>
+            <tr><td><code>429</code></td><td>Over 10 requests a minute per key, or 300 a day per account (resets 00:00 UTC); with <a href="/plus/">Kani Plus</a>, 60 a minute and 5,000 a day. Wait for <code>Retry-After</code>.</td></tr>
+            <tr><td><code>502</code> / <code>503</code></td><td>Kani is offline or busy with other requests. Retry after a few seconds; if it is offline, try again later.</td></tr>
           </tbody>
         </table>
         <p class="hint">Privacy: messages are not stored or logged, only request counts. Keys are stored only as a SHA-256 hash.

@@ -87,6 +87,67 @@ export const READING_CHARACTERS = 1400;
 
 const encyclopedicFirst = sources => [...sources].sort((a, b) => /wikipedia\.org\/wiki\//.test(b.url) - /wikipedia\.org\/wiki\//.test(a.url));
 
+const ENGLISH = new Set('the a an of and to in is are was were for that with as by on or it this from be at which can'.split(' '));
+
+/** Mostly English: Latin letters, and (in longer text) common English words. */
+export function looksEnglish(text) {
+  const letters = (text.match(/\p{L}/gu) || []).length;
+  if (!letters) return false;
+  const words = text.toLowerCase().match(/[a-z']+/g) || [];
+  const common = words.filter(w => ENGLISH.has(w)).length / Math.max(1, words.length);
+  return (text.match(/[A-Za-z]/g) || []).length / letters >= 0.9 && (words.length < 8 || common >= 0.06);
+}
+
+/** An English question reads English pages only (other languages confuse the small model), unless none are English. */
+export function sameLanguage(sources, question) {
+  if (!looksEnglish(question)) return sources;
+  const english = sources.filter(s => looksEnglish(s.text.slice(0, 600)));
+  return english.length ? english : sources;
+}
+
+const DEFINE = /^(?:(?:hey|hi|ok|okay|so|kani)[\s,!.]+)*(?:(?:what|who)(?:'s|’s| is| are| was| were)|define|meaning of|what does)\s+(?:an?\s+|the\s+)?(.+?)(?:\s+(?:mean|stand for))?\s*[?.!]*$/i;
+const escapeText = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * "what is NIW", "who was Ada Lovelace", "define photosynthesis": the first sentence of a result that defines the term
+ * ("NIW (National Interest Waiver) is ...", "National Interest Waiver (NIW) is ..."), with the next one when it is short,
+ * as { text, n } (n: the result's number). The page's own words, so nothing is made up.
+ */
+export function definition(question, sources) {
+  const asked = DEFINE.exec(question.trim());
+  const term = asked?.[1]?.trim();
+  if (!term || term.split(/\s+/).length > 6) return null;
+  const t = escapeText(term);
+  const opens = new RegExp(`^(?:(?:the|an?)\\s+)?(?:${t}(?:\\s*\\([^)]{1,80}\\))?|[^.?!]{1,80}\\(${t}\\))\\s*,?\\s+(?:is|are|was|were|refers to|means|stands for)\\b`, 'i');
+  for (const [i, source] of sources.entries()) {
+    const sentences = cleanText(source.text).split(SENTENCE).map(s => s.trim()).filter(Boolean);
+    const k = sentences.findIndex(s => opens.test(s));
+    if (k < 0) continue;
+    let text = sentences[k];
+    if (text.split(/\s+/).length < 15 && sentences[k + 1] && !sentences[k + 1].endsWith('?')) text += ' ' + sentences[k + 1];
+    const words = text.split(/\s+/);
+    text = words.length > 70 ? words.slice(0, 70).join(' ') + '…' : /[.!?…]$/.test(text) ? text : text + '…';
+    return { text, n: i + 1 };
+  }
+  return null;
+}
+
+/** The model wrote the results back ("[1] Title: ...") instead of answering. */
+export function copiesResults(answer, shown) {
+  return answer.split('\n').some(line => {
+    const m = /^\s*\[(\d+)\]\s*(.+)$/.exec(line), title = m && shown[Number(m[1]) - 1]?.[0];
+    return Boolean(title) && m[2].toLowerCase().startsWith(title.toLowerCase().slice(0, 24));
+  });
+}
+
+/** The most relevant sentences of the top result, when the model gave nothing usable. */
+function bestSentences(shown) {
+  const [, text] = shown.find(([, passage]) => passage) || [];
+  if (!text) return NO_ANSWER;
+  const words = text.split(/\s+/);
+  return (words.length > 60 ? words.slice(0, 60).join(' ') + '…' : text) + ' [1]';
+}
+
 
 
 
@@ -106,8 +167,16 @@ export async function* searchedAnswer(query, question, { generate, webAnswer, fe
       return;
     }
   }
-  const sources = encyclopedicFirst((found.sources || []).filter(s => s.text && s.url)).slice(0, 3).map(s => ({ ...s, text: cleanText(s.text) }));
-  if (!sources.length) { yield found.text; return; }
+  const readable = (found.sources || []).filter(s => s.text && s.url);
+  const sources = encyclopedicFirst(sameLanguage(readable, question)).slice(0, 3).map(s => ({ ...s, text: cleanText(s.text).replace(/\uFFFD/g, '') }));
+  if (!sources.length) { yield found.text || 'Web search found nothing for that. Try other words.'; return; }
+  const listing = '\n\nSources:\n' + sources.map((s, i) => `[${i + 1}] ${s.title} — ${s.url}`).join('\n');
+  const defined = definition(question, sources);
+  if (defined) {
+    yield `${defined.text} [${defined.n}]`;
+    yield listing;
+    return;
+  }
 
 
   let prompt, shown;
@@ -118,6 +187,8 @@ export async function* searchedAnswer(query, question, { generate, webAnswer, fe
   }
   let answer = '';
   for await (const piece of generate([{ role: 'user', content: prompt }])) answer += piece;
-  yield backed(`${question} ${query}`, answer.trim(), shown) ? answer : NO_ANSWER;
-  yield '\n\nSources:\n' + sources.map((s, i) => `[${i + 1}] ${s.title} — ${s.url}`).join('\n');
+  answer = answer.replace(/\uFFFD/g, '').trim();  // a character cut by the token limit
+  if (!answer || copiesResults(answer, shown)) answer = bestSentences(shown);
+  yield backed(`${question} ${query}`, answer, shown) ? answer : NO_ANSWER;
+  yield listing;
 }

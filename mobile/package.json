@@ -1,6 +1,6 @@
 {
   "name": "kani-mobile",
-  "version": "0.5.11",
+  "version": "0.5.15",
   "private": true,
   "type": "module",
   "scripts": {
@@ -30,6 +30,7 @@
     "@capacitor/camera": "^8.2.6",
     "@capacitor/clipboard": "^8.0.0",
     "@capacitor/core": "8.5.3",
+    "@capacitor/filesystem": "8.1.5",
     "@capacitor/ios": "8.5.3",
     "@capacitor/keyboard": "^8.0.0",
     "@capacitor/local-notifications": "^8.3.1",

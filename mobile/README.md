@@ -2,6 +2,12 @@
 
 The mobile app lives here. It packages Kani's own model exports, React interface, and Capacitor native projects. Model training and the web/CLI releases are separate.
 
+## Aspectus in Android 0.5.14
+
+In Chat, tap the image button, choose a PNG/JPEG/WebP/GIF under 8 MB (under 24 megapixels), and type a question. Send without a question for a description. Aspectus Visual Questions answers directly from image pixels and the question; Aspectus 2 handles descriptions. Both use our own trained weights. Reading, counting and arithmetic remain unreliable; this is an experimental visual answer feature, not a verified homework solver.
+
+Each image specialist downloads about 200 MB on first use. The APK bundles their exact manifests; downloads use immutable SHA-256 URLs, verify the full checksum, and cache locally when WebView storage permits. A cached model can run offline. Clearing app/browser storage removes the cache. Stop, backgrounding and completion release the image worker. Images are processed on the phone, never uploaded for inference. Only text (including the filename and question) participates in optional account chat sync; image previews are session-only. Attach the image again to ask a follow-up visual question.
+
 ## Android updates from GitHub
 
 Kani **0.5.0 has no updater**. Install the latest APK over it once; do **not** uninstall first. The application ID remains `com.kelus.kani`, and the signing certificate matches the supplied 0.5.0 APK, so Android can preserve app data. Versions 0.5.1 and later contain the updater.
@@ -112,3 +118,7 @@ Firebase's **Kani iOS** app is registered in the existing `kelus-ide` project wi
 **Migration rollback:** the original SPM project/configuration is preserved locally in `artifacts/ios-spm-backup-20261025-232333/`. Before rolling back, save any newer iOS changes. Run `bundle exec pod deintegrate ios/App/App.xcodeproj`, move the CocoaPods workspace/Podfile/lock aside, and restore the backed-up `ios/` files (including `App/CapApp-SPM`) and `package.json`. Keep the current assets/models. The old SPM setup does not include the speech-recognition or ML Kit plugins. The Firebase registration can remain; it does not affect Android or the website.
 
 References: [GitHub release asset links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases), [draft release publishing](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository), [Android install permission](https://developer.android.com/reference/android/content/pm/PackageManager#canRequestPackageInstalls()).
+
+## Android 0.5.12
+
+Build 17 bundles Otter 4.12 (default), Seal 3 and Multilingual 8 (experimental). Select the pilot in Settings → Model. It receives the original messages directly without chat translation packs; generated replies can repeat or be incorrect and fluency is unverified. The separate Learn translation tools keep their existing behavior. The APK uses the existing signing certificate and can update an installed Kani app without uninstalling it.

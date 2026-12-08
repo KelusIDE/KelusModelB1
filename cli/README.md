@@ -6,23 +6,33 @@ Install on macOS or Linux (needs Node.js 22 or later, no sudo):
 curl -fsSL https://kani.kelus.org/install.sh | sh
 ```
 
-This puts the CLI in `~/.kani`, links `kani` into `~/.local/bin`, and downloads Kani Otter 4.12 (206 MB). Add
+On Windows, in PowerShell (needs Node.js 22 or later, no administrator rights):
+
+```powershell
+irm https://kani.kelus.org/install.ps1 | iex
+```
+
+This installs to `%LOCALAPPDATA%\Kani`, puts a `kani.cmd` launcher in `%LOCALAPPDATA%\Kani\bin` and adds that folder to
+your user PATH. For options, run it as a script block: `& ([scriptblock]::Create((irm https://kani.kelus.org/install.ps1))) -WithCide`
+(also `-NoModels`, `-NoModifyPath`).
+
+This puts the CLI in `~/.kani`, links `kani` into `~/.local/bin`, and downloads Kani Otter 4.13 (307 MB). Add
 `| sh -s -- --with-cide` for Cide too, `--no-models` for the program only, or `--no-modify-path` to keep your shell
 startup file as it is. Run it again to update. `/draw` is not available in an installed copy, because the Painter
-model is not published yet. Maintainers: `node cli/pack.mjs` builds the package and script in `cli/dist/`.
+model is not published yet. Maintainers: `node cli/pack.mjs` builds the package and both scripts in `cli/dist/`.
 
 **Cide preview:** `kani --build kani-cide` lets the trained Kani router hand
 coding requests to a separate coding checkpoint. `/cide TASK` asks it
 directly; `/model cide` stays on Cide. `/do`, `/draft`, and `/ask` use Cide
 when either preview build is selected. See [CIDE.md](../CIDE.md) for training,
-evaluation, and limits. The `cide` build is Cide 4.5 (206M parameters, coding replies up to
-4,096 tokens; better Python than Cide 4.3, and it writes Kel (`.lus`), but Kel programs that compile are
-often logically wrong, so check them; it follows the chat, so a new ask after a page gets a new page and simple edits
-return the changed page, answers plain asks like "login html" with a full page and writes a
-numbered plan before big pages); `--build cide-4-3` keeps Cide 4.3, `--build cide-4-2` Cide 4.2, `--build cide-4-1` Cide 4.1,
+evaluation, and limits. The `cide` build is Cide 5.1 (306M parameters, coding replies up to
+4,096 tokens; built on the same pretrained base as Kani Otter 4.13, it wires up the features a website ask names, plans
+big pages, writes Python, 19 languages, React components and macOS, Linux and PowerShell commands, and it writes Kel (`.lus`),
+but Kel programs that compile are often logically wrong, so check them; it follows the chat, so a new ask after a page
+gets a new page and simple edits return the changed page); `--build cide-4-5` keeps Cide 4.5, `--build cide-4-3` Cide 4.3, `--build cide-4-2` Cide 4.2, `--build cide-4-1` Cide 4.1,
 `--build cide-3` Cide 3 and `--build cide-2` the smaller Cide 2.
 
-Default model: **Kani Otter 4.12** (206M parameters, the same int8 weights as the website's default), the `latest` build in `kani-builds.json`. `/model` lists every build; `/model otter-4-9` goes back to Otter 4.9, `/model otter-4-8` to Otter 4.8, `/model otter-4-2` to the earlier 88M Otter 4.2, and `/model seal-3` or `--build seal-3` switches to the smaller, quicker Kani Seal 3 that the website also offers.
+Default model: **Kani Otter 4.13** (306M parameters, the same int8 weights as the website's default), the `latest` build in `kani-builds.json`. `/model` lists every build; `/model otter-4-9` goes back to Otter 4.9, `/model otter-4-8` to Otter 4.8, `/model otter-4-2` to the earlier 88M Otter 4.2, and `/model seal-3` or `--build seal-3` switches to the smaller, quicker Kani Seal 3 that the website also offers.
 
 Run `kani` inside the project you want to work on, or `kani --cwd /path/to/project`.
 Restart an already-running CLI to pick up these changes. No external model API is used.
@@ -57,9 +67,30 @@ kani --cwd ./my-project "/diff ID_FROM_DRAFT"
 kani --cwd ./my-project "/apply ID_FROM_DRAFT"
 ```
 
+## Usage
+
+`/usage` (or `kani /usage` from the shell) charts how many tokens Kani has written on this computer: a flowing area
+chart of output tokens per day for the last 30 days, then totals for today, 7 days, 30 days and all time, replies,
+speed in tokens per second, prompt tokens read, and a split by model. `/usage 24h` shows hours, `/usage 7d` 6-hour
+blocks, `/usage 90d` and `/usage all` longer spans.
+
+Kani runs on your computer, so the price is $0.00 per million output tokens. To see what the same output would cost
+at another rate, set `KANI_OUTPUT_PRICE` to US dollars per million output tokens (for example `KANI_OUTPUT_PRICE=0.60`).
+
+Each reply adds one line of counts (time, model, tokens read, tokens written, milliseconds) to
+`~/.local/state/kani/usage.jsonl` (`%LOCALAPPDATA%\Kani\usage.jsonl` on Windows; `KANI_USAGE_FILE` moves it). Messages
+are never saved there. `/usage clear` deletes the file and `KANI_USAGE=off` stops recording.
+
+## Weather
+
+Ask "weather in Seoul", "will it rain tomorrow in Paris" or "what's the weather" and Kani answers from OpenWeather (through
+Kani's search service) with an ASCII picture of the sky, the next 24 hours and the next days. The terminal has no location
+permission, so name a place or set a home city: `kani --city Seoul` or `KANI_CITY=Seoul`. Units follow your locale; force them
+with `--units C`, `--units F` or `KANI_UNITS`. Colour is off when the output is piped or `NO_COLOR` is set.
+
 File commands are deterministic local helpers, clearly labeled. They work without
 loading model weights. `/ask`, `/draft`, `/do` and `/svg` use the actual loaded neural network.
-The default chat build in `kani-builds.json` is Kani Otter 4.12: 206M parameters
+The default chat build in `kani-builds.json` is Kani Otter 4.13 (Otter 4.12 stays as build `otter-4-12`): 306M parameters
 and 1024 tokens of context, the website's default too. These tools
 do not make it a general coding agent. Larger instruction-trained
 weights can be loaded with `--model-dir`.
@@ -178,6 +209,10 @@ The CLI uses the configured LangSearch Worker without a local API key. An option
 
 ## Credits
 
+Kani Otter 4.13 was pretrained from random weights on FineWeb-Edu by Hugging Face (https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) and SmolLM-Corpus by Hugging Face (https://huggingface.co/datasets/HuggingFaceTB/smollm-corpus), both under the Open Data Commons Attribution License (https://opendatacommons.org/licenses/by/1-0/), and on codeparrot/github-code-clean (https://huggingface.co/datasets/codeparrot/github-code-clean), whose files keep their original repositories' licenses. Its chat tuning used SmolTalk by Hugging Face (https://huggingface.co/datasets/HuggingFaceTB/smol-smoltalk) and OASST1 by OpenAssistant and its contributors (https://huggingface.co/datasets/OpenAssistant/oasst1), both licensed under Apache-2.0, plus Otter 4.12's data, including SODA (CC BY 4.0). The rows were filtered and reformatted for training.
+
 Kani Otter 4.12 was trained in part on SODA by Hyunwoo Kim et al. (2023), https://huggingface.co/datasets/allenai/soda, licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. The dialogues were filtered and reformatted for training.
 
 Cide 4.5 was trained in part on the StarCoder2 Self-Alignment Dataset by BigCode (https://huggingface.co/datasets/bigcode/self-oss-instruct-sc2-exec-filter-50k) and OpenCoder's algorithmic corpus (https://huggingface.co/datasets/OpenCoder-LLM/opc-annealing-corpus), both under the Open Data Commons Attribution License (https://opendatacommons.org/licenses/by/1-0/), and on Magicoder OSS-Instruct (https://huggingface.co/datasets/ise-uiuc/Magicoder-OSS-Instruct-75K, MIT) and Magicoder Evol-Instruct (https://huggingface.co/datasets/ise-uiuc/Magicoder-Evol-Instruct-110K, Apache-2.0). The rows were filtered and reformatted for training.
+
+Cide 5.1 starts from Kani Otter 4.13's pretrained base (credited above) and was trained on the same coding datasets as Cide 4.5. Its terminal commands were adapted from tldr-pages (https://github.com/tldr-pages/tldr, commit 7a4d3dfb0afb8b74cb1307ae5063363ef5a1641d) and Microsoft's PowerShell-Docs (https://github.com/MicrosoftDocs/PowerShell-Docs, commit ebaa235784a688ec72ab642186c4c17460fb438b), both under the Creative Commons Attribution 4.0 International license (https://creativecommons.org/licenses/by/4.0/); PowerShell-Docs code samples are under the MIT License. The pages were filtered, reformatted and in part rewritten for training.

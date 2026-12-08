@@ -140,3 +140,10 @@ export function keptLines(reply: string, source?: string): boolean[] {
     return code || !/\p{L}/u.test(line) || /https?:\/\//.test(line) || (source === 'places' && /^\s|^\d+\. /.test(line));
   });
 }
+
+
+export function chatTranslation(message: string, modelId: string, wrap: boolean, enabled: boolean, previous: string | null) {
+  if (!enabled || modelId === 'multilingual-8-v1') return { ask: null, language: null };
+  const ask = translationAsk(message);
+  return { ask, language: !ask && wrap ? chatLanguage(message, previous) : null };
+}

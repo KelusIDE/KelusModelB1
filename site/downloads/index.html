@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Download Kani for Android, iPhone, iPad and the terminal</title>
-  <meta name="description" content="Download Kani 0.5.11 for Android, Kani 0.5.4 for iPhone and iPad, or install the Kani CLI for macOS and Linux.">
+  <meta name="description" content="Download Kani 0.5.13 for Android, Kani 0.5.4 for iPhone and iPad, or install the Kani CLI for macOS, Linux and Windows.">
   <link rel="icon" href="/kani-mark.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,19 +21,23 @@
 
     <section aria-labelledby="android">
       <h2 id="android">Android</h2>
-      <p class="version">Version 0.5.11 · Build 16 · Android 7.0 or later · 284 MB · Kani Otter 4.12 and Kani Seal 3</p>
-      <a class="download" href="https://github.com/KelusIDE/KelusModelB1/releases/download/v0.5.11/kani-0.5.11.apk">Download Kani 0.5.11 APK <span>↓</span></a>
+      <p class="version">Version 0.5.13 · Build 18 · Android 7.0 or later · 564 MB · Otter 4.13, Seal 3 and Multilingual 8 (experimental)</p>
+      <a class="download" href="https://github.com/KelusIDE/KelusModelB1/releases/download/v0.5.13/kani-0.5.13.apk">Download Kani 0.5.13 APK <span>↓</span></a>
+      <p>Choose Multilingual 8 in Settings → Model to try the eight-language pilot directly, without translation packs. It can repeat or answer incorrectly; fluency is unverified. Otter 4.12 remains the default.</p>
       <p>Open the APK on your phone and tap Install. Android asks you to allow installs from your browser the first time.</p>
       <p>Already have Kani? Install over it and don’t uninstall first; your chats stay. From 0.5.5 on, Kani updates itself in the app. Kani 0.5.4 and older need this download once by hand.</p>
-      <p class="fine">Sideload build signed with a debug certificate, not a Play Store release. SHA-256 720de6605f63ed30f40040cf3133a2051b3fa8168c0ed19538292fb18ffe3632</p>
+      <p class="fine">Sideload build signed with a debug certificate, not a Play Store release. SHA-256 18ab2d556cea9e7f3d4f78bf1f31cf61bee5f25c6bcca85f1afbb0b89b0e7de1</p>
     </section>
 
     <section aria-labelledby="terminal">
       <h2 id="terminal">Terminal</h2>
-      <p class="version">Kani CLI 0.18.1 · macOS or Linux · Node.js 22 or later · 206 MB model</p>
+      <p class="version">Kani CLI 0.20.0 · macOS, Linux or Windows · Node.js 22 or later · 307 MB model (Otter 4.13) · /usage token chart · coder Cide 5.1</p>
       <pre class="command"><code>curl -fsSL https://kani.kelus.org/install.sh | sh</code></pre>
       <p>Then open a new terminal and run <code>kani</code>. It needs no sudo, and the model runs on your computer. Run the same line again to update.</p>
       <p>Add Cide, the coding model (206 MB more), with <code>curl -fsSL https://kani.kelus.org/install.sh | sh -s -- --with-cide</code>.</p>
+      <p>Windows (PowerShell, Node.js 22 or later):</p>
+      <pre class="command"><code>irm https://kani.kelus.org/install.ps1 | iex</code></pre>
+      <p>No administrator rights needed; it installs to <code>%LOCALAPPDATA%\Kani</code> and adds <code>kani</code> to your user PATH. Add Cide with <code>&amp; ([scriptblock]::Create((irm https://kani.kelus.org/install.ps1))) -WithCide</code>.</p>
     </section>
 
     <section aria-labelledby="ios">

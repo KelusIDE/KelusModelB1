@@ -26,7 +26,7 @@ node model-host/download.mjs latest cide
 node model-host/download.mjs seal-3
 ```
 
-The default command downloads Otter 4.12 and Cide 4.5 (about 394 MiB total).
+The default command downloads Otter 4.13 and Cide 4.5 (about 491 MiB total).
 Each file is streamed to a temporary path and checked against the pinned size
 and SHA-256 before installation. Existing valid files are reused. A failed
 download does not replace existing weights. Pass `--all` for every model in
@@ -53,6 +53,55 @@ Git history; the matching manifests remain in source control.
 7. Verify a cold browser load and a subsequent cache load. Remove the owned
    temporary staging directory after the release has been verified.
 
+## Add one model without a new snapshot
+
+Publish it in its own release with `--latest=false`, then give its catalog
+entry a `tag` naming that release. The Worker and `download.mjs` use a model's
+own `tag` before the catalog's. A full snapshot from `prepare-release.mjs`
+collects every model under one tag again.
+
 Code changes to the websites do not require reuploading unchanged weights.
 Do not replace binaries under an existing checksum or reuse an old snapshot
 tag for different contents. Keep the matching JSON manifest with each export.
+
+## Cide Qwen and Aspectus 2 (November 22, 2026)
+
+Release `models-specialists-2026-11-22` contains the Aspectus 2 int8 export and
+Cide Qwen v1 browser export. Aspectus 2 describes pictures; it is not an image
+generator. Cide Qwen is a Kelus fine-tune of Qwen2.5-Coder-1.5B-Instruct under
+Apache-2.0, rather than a Kelus model pretrained from scratch. Its browser
+release requires WebGPU with `shader-f16`; the other picker choices remain
+available on devices without that support.
+
+`assets.json` pins external ONNX weights and the matching ONNX Runtime WASM
+binary. `/assets/{id}/{sha256}/{filename}` accepts only these exact entries,
+with the same streaming, immutable caching and CORS handling as `/v1` models.
+Small ONNX graphs, tokenizer files, manifests and licenses are served by Pages.
+The runtime and weights exceed Pages' per-file limit and stay in Releases.
+`configure-sites.mjs` generates both types of redirects and preserves other
+Pages routes, including `/train`.
+
+The original Kaggle graph left `kv_cache_dim` symbolic, which Transformers.js
+resolved to zero for an empty cache. The published graph fixes this dimension
+to 128. `kaggle/cide_qwen_onnx/kernel.py` applies the fix on future exports.
+A Chrome WebGPU smoke test loaded the actual int4 weights and generated a
+JavaScript addition function. Both exports remain experimental.
+
+## Aspectus visual questions (November 24, 2026)
+
+Release `models-aspectus-vqa-1-2026-11-24` adds our own 196.3M-parameter
+visual-question checkpoint as a separate, checksum-pinned 200 MB int8 export.
+Image questions use `models/aspectus-vqa-1/`; description requests keep
+`models/aspectus-2/`. The manifest records the exact training source and step.
+
+The small validation spot check was 14/28 exact matches, with reading, counting
+and arithmetic still unreliable. The web runtime matched the inspected FP32
+outputs on four sample images, including known incorrect answers; see the
+release evaluation and browser-check files. Treat this as an experimental
+visual-answer model, not a reliable worksheet solver. No raw checkpoint needs
+to be downloaded to serve this export.
+
+Picture-model downloads use up to three concurrent 4 MiB range requests, with
+a timeout and bounded retries per chunk. The runtime verifies exact byte
+ranges and the complete SHA-256 before loading or caching the assembled
+weights. Text-model download behavior is unchanged.

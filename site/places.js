@@ -5,6 +5,7 @@
 
 export const PLACES_CALL = /^PLACES: ?(\S.{0,199}?) @ (.{1,100})$/;
 const PROXY = 'https://somewhat.chatgpt-ai-5-2o2.workers.dev/places';
+import { lookupHeaders, noteLookups } from './lookups.js';
 
 const NODE = typeof process !== 'undefined' && Boolean(process.versions?.node) && typeof document === 'undefined';
 
@@ -89,9 +90,9 @@ export async function findPlaces(call, { locate, fetcher = fetch, signal }) {
   }
   let response;
   try {
-    response = await fetcher(PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(NODE && { Origin: 'https://kelus-b1.web.app' }) },
+    response = noteLookups(await fetcher(PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(NODE && { Origin: 'https://kelus-b1.web.app' }), ...await lookupHeaders() },
       credentials: 'omit', referrerPolicy: 'no-referrer',
-      body: JSON.stringify({ query: nearYou(where) ? what : `${what} in ${where}`, what, ...(near ? { near } : { where }) }), signal });
+      body: JSON.stringify({ query: nearYou(where) ? what : `${what} in ${where}`, what, ...(near ? { near } : { where }) }), signal }));
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
     return { ...result, status: 'error', message: 'Places search is unavailable right now. Try again in a moment.' };

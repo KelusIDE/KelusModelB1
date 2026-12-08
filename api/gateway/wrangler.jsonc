@@ -15,21 +15,34 @@
   },
   "vars": {
 
-    "BACKEND_URL": "https://kelus-corp-kani-api.hf.space",
     "FIREBASE_PROJECT": "kelus-ide",
     "DAILY_REQUESTS": "300",
+    "PLUS_DAILY_REQUESTS": "5000",
+    "DAILY_LOOKUPS": "30",
+    "PLUS_DAILY_LOOKUPS": "500",
+    // Kani Plus price in Stripe (not a secret); set by api/stripe-setup.sh. Empty = payments off.
+    "STRIPE_PRICE_PLUS": "",
+    "STRIPE_PORTAL_CONFIG": "",
     "KEYS_PER_ACCOUNT": "3",
-    "EMAIL_ENABLED": "false",
-    "EMAIL_FROM_ADDRESS": "",
-    "EMAIL_FROM_NAME": "Kani by Kelus",
-    "EMAIL_ACTION_URL": "https://kelus-b1.pages.dev/"
+    "EMAIL_ENABLED": "true",
+    "EMAIL_FROM_ADDRESS": "noreply@kelus.org",
+    "EMAIL_FROM_NAME": "Kelus"
   },
+  // The backend runs on a Mac (api/mac-backend.sh) behind the Cloudflare Tunnel "kani-api-backend"; this VPC service is
+  // its only way in. Without the binding, src/index.js falls back to a BACKEND_URL var.
+  "vpc_services": [
+    { "binding": "BACKEND", "service_id": "01a1b900-5084-7870-a389-03731151847c" }
+  ],
+  "routes": [
+    { "pattern": "api.kelus.org", "custom_domain": true }
+  ],
   "d1_databases": [
     { "binding": "DB", "database_name": "kani-api", "database_id": "80b98999-2e7e-4a03-b8e4-c03963dc2d45" }
   ],
 
   "ratelimits": [
     { "name": "PER_KEY", "namespace_id": "4201", "simple": { "limit": 10, "period": 60 } },
+    { "name": "PER_KEY_PLUS", "namespace_id": "4203", "simple": { "limit": 60, "period": 60 } },
     { "name": "PER_ACCOUNT", "namespace_id": "4202", "simple": { "limit": 20, "period": 60 } }
   ]
 }

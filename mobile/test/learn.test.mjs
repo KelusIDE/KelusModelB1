@@ -251,3 +251,14 @@ test('chat messages in other languages are recognized and English is left alone'
   assert.deepEqual(keptLines('Here is code:\n```js\nlet a;\n```\n\n2 + 2 = 4\nSources:\n[1] Paris — https://x.test'), [false, true, true, true, true, true, false, true]);
   assert.deepEqual(keptLines('Here are places.\n1. Joe’s Pizza · 4.6\n   1435 Broadway\n   https://m.test\nOpen late', 'places'), [false, true, true, true, false]);
 });
+
+
+test('multilingual model bypasses translation packs while existing models retain their translator', async () => {
+  const { chatTranslation } = await import('../src/learn/ask.ts');
+  for (const text of ['Hola, quiero escribir un párrafo.', '안녕하세요', 'translate cat to French']) {
+    assert.deepEqual(chatTranslation(text, 'multilingual-8-v1', true, true, 'es'), { ask: null, language: null });
+  }
+  assert.equal(chatTranslation('Hola', 'otter-4-13', true, true, null).language, 'es');
+  assert.ok(chatTranslation('translate cat to French', 'otter-4-13', true, true, null).ask);
+  assert.deepEqual(chatTranslation('Hola', 'otter-4-13', true, false, null), { ask: null, language: null });
+});

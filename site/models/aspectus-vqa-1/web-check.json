@@ -1,0 +1,49 @@
+{
+  "weights_sha256": "73832bc39bf5854af753be2025ea181fa48dc87786c164ebd904e0d0bbc06fea",
+  "samples": [
+    {
+      "image_id": "worksheet-10428",
+      "question": "Solve the problem in the image.",
+      "expected": "30 - 5 = 25.",
+      "prediction": "1 - 7 = 1.",
+      "blank_prediction": "1 - 1 = 2.",
+      "exact_match": false,
+      "pixels": "sample-0.rgb",
+      "quantized_prediction": "1 - 7 = 1.",
+      "seconds": 1.022320041
+    },
+    {
+      "image_id": "worksheet-866",
+      "question": "Which bar is tallest?",
+      "expected": "C",
+      "prediction": "C",
+      "blank_prediction": "A",
+      "exact_match": true,
+      "pixels": "sample-4.rgb",
+      "quantized_prediction": "C",
+      "seconds": 0.8882655830000001
+    },
+    {
+      "image_id": "worksheet-339",
+      "question": "Read the word in the image.",
+      "expected": "water",
+      "prediction": "book",
+      "blank_prediction": "cat",
+      "exact_match": false,
+      "pixels": "sample-16.rgb",
+      "quantized_prediction": "book",
+      "seconds": 1.026257584
+    },
+    {
+      "image_id": "worksheet-609",
+      "question": "What shape is shown?",
+      "expected": "circles",
+      "prediction": "circles",
+      "blank_prediction": "circles",
+      "exact_match": true,
+      "pixels": "sample-20.rgb",
+      "quantized_prediction": "circles",
+      "seconds": 0.9176615000000001
+    }
+  ]
+}

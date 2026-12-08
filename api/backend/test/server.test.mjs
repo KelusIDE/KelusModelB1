@@ -14,7 +14,7 @@ const post = (body, { secret = SECRET } = {}) => fetch(base + '/v1/chat/completi
   headers: { 'Content-Type': 'application/json', ...(secret && { Authorization: `Bearer ${secret}` }) }, body: JSON.stringify(body) });
 
 test('Cide gets room for complete code and respects explicit output limits', () => {
-  const request = { model: 'cide-2', messages: [{ role: 'user', content: 'Write a page.' }] };
+  const request = { model: 'cide-4.5', messages: [{ role: 'user', content: 'Write a page.' }] };
   assert.equal(parseRequest(request).maxTokens, 2048);
   assert.equal(parseRequest({ ...request, max_tokens: 128 }).maxTokens, 128);
   assert.equal(parseRequest({ ...request, model: 'kani-seal-3' }).maxTokens, 512);
@@ -187,4 +187,30 @@ test('top_p keeps the fewest likeliest tokens that hold that share; penalties lo
   const used = Float32Array.from([2, -2, 1]);
   penalize(used, new Map([[0, 3], [1, 1]]), { presencePenalty: 0.5, frequencyPenalty: 0.1, repetitionPenalty: 2 });
   assert.deepEqual([...used].map(x => Math.round(x * 100) / 100), [0.2, -4.6, 1]);
+});
+
+test('the reply queue: one at a time, Kani Plus waiters first, then in order, and a full queue says busy', async () => {
+  const { queue, LIMITS } = await import('../server.mjs');
+  const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+  const acquire = queue(), order = [], started = [];
+  const first = await acquire();
+  const asks = [['free-1', false], ['free-2', false], ['plus-1', true], ['free-3', false], ['plus-2', true]];
+  for (const [name, plus] of asks) acquire(plus).then(release => { order.push(name); started.push(release); });
+  await tick();
+  assert.deepEqual(order, [], 'nothing starts while one reply runs');
+  first();
+  for (let i = 0; i < asks.length; i++) {
+    await tick();
+    assert.equal(started.length, i + 1, 'exactly one runs at a time');
+    started[i]();
+  }
+  assert.deepEqual(order, ['plus-1', 'plus-2', 'free-1', 'free-2', 'free-3']);
+
+  const full = queue(), hold = await full();
+  const parked = Array.from({ length: LIMITS.waiting }, () => full());
+  await assert.rejects(full(), /busy/);
+  const extra = full(true);  // Plus may wait a little past the free limit, and goes first
+  hold();
+  (await extra)();
+  for (const waiting of parked) (await waiting)();
 });

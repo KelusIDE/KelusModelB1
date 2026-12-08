@@ -10,11 +10,14 @@ import { Model, enableKernels, prepareReply } from '../site/b1.js';
 import { SEARCH_CALL, maybeSearch, searchedAnswer } from '../site/reading.js';
 import { PLACES_CALL, maybePlaces, placesAnswer } from '../site/places.js';
 import { CIDE_CALL, maybeCide, cideAnswer } from '../site/cide.js';
-import { loadCide } from './cide.mjs';
+import { loadCide, loadedCide } from './cide.mjs';
 import { webAnswer } from '../site/web.js';
+import { defaultUnit, findWeather, weatherRequest, weatherText } from '../site/weather.js';
+import { weatherArt } from './weather-art.mjs';
 import { Workspace, clean } from './workspace.mjs';
 import { WORKSPACE_COMMANDS, isWorkspaceRequest, workspaceReply } from './workspace-chat.mjs';
 import { Renderer, SPINNER, banner, box, fit, inputArea, theme, width } from './ui.mjs';
+import { RANGES, clearUsage, outputPrice, readUsage, record, snapshot, spent, usageFile, usageReport } from './usage.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -22,7 +25,7 @@ const BRAND = 'Kani';
 const { version } = JSON.parse(await readFile(path.join(HERE, 'package.json'), 'utf8'));
 const BUILDS = JSON.parse(await readFile(path.join(ROOT, 'kani-builds.json'), 'utf8'));
 const NAME = BUILDS.find(b => b.id === 'latest')?.label.split(' · ')[0] || BRAND;
-const SOURCES = { local_calculator: 'calculator', local_clock: 'clock', crisis_support: 'fixed safety message', sketch: 'Kani Sketch', workspace: 'workspace tools', web: 'online search', painter: 'Kani Painter', pixels: 'Kani Pixels', places: 'places search' };
+const SOURCES = { local_calculator: 'calculator', local_clock: 'clock', crisis_support: 'fixed safety message', sketch: 'Kani Sketch', workspace: 'workspace tools', web: 'online search', painter: 'Kani Painter', pixels: 'Kani Pixels', places: 'places search', weather: 'OpenWeather' };
 const COMMANDS = [
   ...WORKSPACE_COMMANDS,
   ['/cide', 'ask Cide directly: /cide TASK'],
@@ -31,6 +34,7 @@ const COMMANDS = [
   ['/clear', 'clear the screen and start over'],
   ['/info', 'show model details'],
   ['/model', 'list or switch builds, including kani-cide and cide'],
+  ['/usage', 'tokens written over time, speed and price: /usage [24h|7d|30d|90d|all]'],
   ['/quit', 'exit'],
 ];
 const SUGGESTIONS = ['analyze files', '/read README.md', '/search TODO', '/help'];
@@ -40,6 +44,7 @@ const HELP = `Usage: kani [options] [prompt]
   kani "explain recursion"    answer one prompt and exit (also reads stdin)
 
 Workspace commands: /files, /analyze, /read, /search, /ask, /draft, /do, /svg, /draw, /diff, /apply, /discard, /vision, /web
+Usage: kani /usage [24h|7d|30d|90d|all] charts the tokens Kani has written on this computer (/usage clear deletes the history)
 Coding specialist: /cide TASK${BUILDS.some(b => b.id === 'kani-cide') ? '; or kani --build kani-cide for learned delegation' : ''}
 Example: kani --cwd ./project "/analyze"
 
@@ -52,7 +57,11 @@ Options:
   --model-dir DIR    exported model directory instead of a --build
   --max-tokens N     longest reply, 1-4096 (default 512, capped by model context)
   --temperature T    0 always picks the most likely token (default 0)
+  --city NAME        city for weather questions that name no place (or set KANI_CITY)
+  --units C|F        weather units (or KANI_UNITS; default from your locale)
   -v, --version      print the version
+  KANI_OUTPUT_PRICE  US dollars per 1M output tokens, to estimate a cost in /usage (Kani itself is free)
+  KANI_USAGE=off     do not record token counts for /usage
   -h, --help         show this help
 
 Export another checkpoint with:
@@ -76,6 +85,8 @@ function parse(argv) {
     else if (arg === '--model-dir') { options.modelDir = path.resolve(value()); options.modelDirGiven = true; }
     else if (arg === '--max-tokens') options.cideMaxTokens = options.maxTokens = Number(value());
     else if (arg === '--temperature') options.temperature = Number(value());
+    else if (arg === '--city') options.city = value();
+    else if (arg === '--units') { options.units = value().toUpperCase(); if (!['C', 'F'].includes(options.units)) fail('--units is C or F.'); }
     else if (arg.startsWith('-') && arg !== '-') fail(`Unknown option ${arg}. Try kani --help.`);
     else options.prompt.push(arg);
   }
@@ -142,6 +153,20 @@ async function* reply(model, messages, options, run) {
       cancelled: () => run.cancelled, pause: () => new Promise(setImmediate) })) yield { text };
     return;
   }
+  const weatherAsk = options.build !== 'cide' ? weatherRequest(latest) : null;
+  if (weatherAsk) {
+    yield { source: 'weather', omitted: 0 };
+    const city = options.city || process.env.KANI_CITY || null;
+    if (!weatherAsk.where && !city) {
+      yield { text: 'Which place? Ask like "weather in Seoul", or set a home city with kani --city Seoul (or KANI_CITY=Seoul).' };
+      return;
+    }
+    const unit = options.units || (process.env.KANI_UNITS || '').toUpperCase() || defaultUnit(Intl.DateTimeFormat().resolvedOptions().locale);
+    const found = await findWeather(weatherAsk.where ? weatherAsk : { ...weatherAsk, where: city }, { locate: async () => null });
+    const text = weatherText(found, unit);
+    yield found.status === 'found' ? { text, art: weatherArt(found, { unit, columns: Math.min(process.stdout.columns || 80, 100) }) } : { text };
+    return;
+  }
   const { retained, omitted, tool } = prepareReply(model, messages, options.maxTokens);
   yield { source: tool ? tool[1] : options.build === 'cide' ? 'cide' : 'model', omitted };
   if (tool) {
@@ -189,6 +214,15 @@ async function* reply(model, messages, options, run) {
 }
 
 
+async function usageCommand(input, t, columns) {
+  const argument = input.trim().split(/\s+/)[1]?.toLowerCase();
+  const file = usageFile();
+  if (argument === 'clear') { await clearUsage(file); return '  ' + t.color('muted', 'Deleted the usage history.') + '\n'; }
+  if (argument && !RANGES.includes(argument)) return '  ' + t.color('red', `Unknown range ${argument}.`) + t.color('muted', ' Use 24h, 7d, 30d, 90d, all or clear.') + '\n';
+  const home = os.homedir(), shown = file.startsWith(home + path.sep) ? '~' + file.slice(home.length) : file;
+  return usageReport(await readUsage(file), { range: argument || '30d', columns, t, price: outputPrice(), file: shown });
+}
+
 function conversation(messages) {
   const turns = [];
   for (const message of messages) {
@@ -206,7 +240,7 @@ function speaker(t, source) {
   const helper = source && source !== 'model'
     ? '  ' + t.color('gold', source === 'cide' ? 'Cide · coding specialist' : source === 'sketch' ? 'Kani Sketch · from-scratch doodle model (345 subjects)' : source === 'pixels' ? 'Kani Pixels v2 · experimental 64×64 diffusion model (174 subjects)'
       : source === 'painter' ? 'Kani Painter · separate from-scratch drawing model'
-      : `${SOURCES[source] || source} · ${source==='web'?'retrieved sources':source==='places'?'retrieved places':'local helper'}, not the model`) : '';
+      : `${SOURCES[source] || source} · ${source==='web'?'retrieved sources':source==='places'?'retrieved places':source==='weather'?'live weather':'local helper'}, not the model`) : '';
   return t.gradient('●') + ' ' + t.bold(t.color('coral', BRAND)) + helper;
 }
 
@@ -216,15 +250,20 @@ async function once(model, options) {
   if (!prompt) fail('Nothing to ask. Pass a prompt or pipe one in.');
   if (prompt === '/help') { console.log(HELP + '\n\n' + COMMANDS.map(([n,d]) => n + '  ' + d).join('\n')); return; }
   const renderer = new Renderer(t, Math.min(process.stdout.columns || 80, 100) - 2, 0);
+  const before = snapshot([model, loadedCide()]), started = Date.now();
+  let source = 'model';
   try {
     for await (const event of reply(model, [{ role: 'user', content: prompt }], options, {})) {
+      if (event.source) source = event.source;
       if (event.source && event.source !== 'model') process.stdout.write(t.color('gold', `[${SOURCES[event.source] || event.source}] `));
-      if (event.text) process.stdout.write(renderer.push(clean(event.text)));
+      if (event.art) process.stdout.write('\n' + event.art);
+      else if (event.text) process.stdout.write(renderer.push(clean(event.text)));
     }
     process.stdout.write(renderer.end() + '\n');
   } catch (error) {
     fail(error.message);
   }
+  await record(spent(before, [model, loadedCide()], { started, source }));
 }
 
 async function readStdin() {
@@ -325,6 +364,8 @@ async function interactive(model, options) {
       }
     } else if (chosen === '/info') {
       write(info() + '\n\n');
+    } else if (chosen === '/usage') {
+      try { write(await usageCommand(input, t, size()) + '\n'); } catch (error) { write('  ' + t.color('red', `Could not read usage: ${error.message}`) + '\n\n'); }
     } else {
       write('  ' + t.color('red', `Unknown command ${name}.`) + t.color('muted', ' /help lists them.') + '\n\n');
     }
@@ -356,6 +397,7 @@ async function interactive(model, options) {
     const spinner = setInterval(spin, 80);
     const renderer = new Renderer(t, size() - 2);
     let source = 'model', omitted = 0, started = false;
+    const before = snapshot([model, loadedCide()]), startedAt = Date.now();
     const begin = () => {
       if (started) return;
       started = true;
@@ -370,7 +412,8 @@ async function interactive(model, options) {
         }
         begin();
         answer.content += event.text;
-        write(renderer.push(clean(event.text)));
+        if (event.art) write('\r\x1b[2K' + event.art.replace(/\n$/, ''));
+        else write(renderer.push(clean(event.text)));
       }
       begin();
       write(renderer.end() + '\n');
@@ -384,6 +427,7 @@ async function interactive(model, options) {
       write('\r\x1b[2K  ' + t.color('red', error.message) + '\n');
       answer.content = '';
     }
+    await record(spent(before, [model, loadedCide()], { started: startedAt, source }));
     if (isWorkspaceRequest(prompt)) state.messages.splice(-2);
     state.run = null;
     write('\n\x1b[?25h');
@@ -463,7 +507,10 @@ if (options.help) {
   if (options.prompt.length || !process.stdin.isTTY || !process.stdout.isTTY) {
     const prompt = (options.prompt.length && options.prompt[0] !== '-' ? options.prompt.join(' ') : await readStdin()).trim();
     options.prompt = [prompt];
-    const toolsOnly = isWorkspaceRequest(prompt) && !/^\/(ask|draft|do|svg)\b/.test(prompt);
-    await once(toolsOnly || prompt === '/help' ? null : await load(options.modelDir), options);
+    if (/^\/usage(?:\s|$)/.test(prompt)) process.stdout.write(await usageCommand(prompt, theme(), Math.min(process.stdout.columns || 80, 100)));
+    else {
+      const toolsOnly = isWorkspaceRequest(prompt) && !/^\/(ask|draft|do|svg)\b/.test(prompt);
+      await once(toolsOnly || prompt === '/help' ? null : await load(options.modelDir), options);
+    }
   } else await interactive(await load(options.modelDir), options);
 }

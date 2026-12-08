@@ -5,12 +5,13 @@
 import MODELS from '../../models.json' with { type: 'json' };
 import { AuthError, verifyIdToken } from './firebase.js';
 import { authEmail, EmailError } from './email.js';
+import { BillingError, billingStatus, checkout, limits, planOf, planRow, portal, webhook } from './billing.js';
 
 const KEY = /^hpk-[0-9A-Za-z]{40}$/;
 const ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
-const KEY_PAGE = 'https://kelus-b1.pages.dev/developers/';
+const KEY_PAGE = 'https://kani.kelus.org/developers/';
 const BODY_LIMIT = 256 * 1024;
-const PAGES = ['https://kelus-b1.pages.dev', 'https://kelus-corp.pages.dev', 'https://kelus-b1.web.app', 'https://kelus-b1.firebaseapp.com', 'https://kelus-corp.web.app', 'https://kani.qd.je', 'https://www.kani.qd.je'];
+const PAGES = ['https://kani.kelus.org', 'https://ide.kelus.org', 'https://kelus.org', 'https://www.kelus.org', 'https://deck.kelus.org', 'https://kelus-ide.pages.dev', 'https://kelus-b1.pages.dev', 'https://kelus-corp.pages.dev', 'https://kelus-b1.web.app', 'https://kelus-b1.firebaseapp.com', 'https://kelus-corp.web.app', 'https://kani.qd.je', 'https://www.kani.qd.je'];
 
 class ApiError extends Error {
   constructor(status, message, code, headers = {}) { super(message); this.status = status; this.code = code; this.headers = headers; }
@@ -38,7 +39,8 @@ function json(status, payload, headers = {}) {
 function cors(request, env, path) {
   const origin = request.headers.get('Origin');
 
-  if (!path.startsWith('/v1/keys') && !path.startsWith('/v1/auth/email')) return { 'Access-Control-Allow-Origin': '*' };
+  if (path === '/v1/billing/webhook') return {};
+  if (!path.startsWith('/v1/keys') && !path.startsWith('/v1/auth/email') && !path.startsWith('/v1/billing')) return { 'Access-Control-Allow-Origin': '*' };
   return origin && (PAGES.includes(origin) || origin === env.DEV_ORIGIN) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : { Vary: 'Origin' };
 }
 
@@ -67,13 +69,31 @@ async function account(request, env) {
   return user;
 }
 
+async function usageToday(env, uid) {
+  const [api, web] = await Promise.all([
+    env.DB.prepare('SELECT requests FROM api_usage WHERE owner = ? AND day = ?').bind(uid, today()).first(),
+    env.DB.prepare('SELECT lookups FROM web_usage WHERE who = ? AND day = ?').bind('user:' + uid, today()).first(),
+  ]);
+  return { api: api?.requests || 0, web: web?.lookups || 0 };
+}
+
+async function billing(request, env, path) {
+  if (request.method === 'POST' && path === '/v1/billing/webhook') return json(200, await webhook(request, env));
+  const user = await account(request, env);
+  if (request.method === 'GET' && path === '/v1/billing') return json(200, await billingStatus(env, user, await usageToday(env, user.uid)));
+  if (request.method === 'POST' && path === '/v1/billing/checkout') return json(200, await checkout(env, user));
+  if (request.method === 'POST' && path === '/v1/billing/portal') return json(200, await portal(env, user));
+  throw new ApiError(404, 'Not found.', 'not_found');
+}
+
 async function keys(request, env, path) {
   const user = await account(request, env);
-  const daily = numberVar(env.DAILY_REQUESTS, 300), most = numberVar(env.KEYS_PER_ACCOUNT, 3);
+  const plan = planOf(await planRow(env.DB, user.uid));
+  const daily = limits(plan, env).api_daily, most = numberVar(env.KEYS_PER_ACCOUNT, 3);
   if (request.method === 'GET' && path === '/v1/keys') {
     const { results } = await env.DB.prepare('SELECT id, name, hint, created, last_used, requests FROM api_keys WHERE owner = ? ORDER BY created DESC').bind(user.uid).all();
     const used = await env.DB.prepare('SELECT requests FROM api_usage WHERE owner = ? AND day = ?').bind(user.uid, today()).first();
-    return json(200, { keys: results, today: used?.requests || 0, daily_limit: daily, keys_limit: most });
+    return json(200, { keys: results, today: used?.requests || 0, daily_limit: daily, keys_limit: most, plan });
   }
   if (request.method === 'POST' && path === '/v1/keys') {
     const { body } = await readBody(request);
@@ -104,20 +124,25 @@ async function complete(request, env, ctx) {
   const { text, body } = await readBody(request);
   const model = body?.model ?? MODELS[0].id;
   if (!MODELS.some(m => m.id === model)) throw new ApiError(404, `Unknown model "${String(model).slice(0, 80)}". Models: ${MODELS.map(m => m.id).join(', ')}.`, 'model_not_found');
-  const { success } = await env.PER_KEY.limit({ key: found.id });
-  if (!success) throw new ApiError(429, 'Rate limit: 10 requests a minute per key. Wait a moment.', 'rate_limit_exceeded', { 'Retry-After': '60' });
+  const plan = planOf(await planRow(env.DB, found.owner)), allowed = limits(plan, env);
+  const perMinute = plan === 'plus' && env.PER_KEY_PLUS ? env.PER_KEY_PLUS : env.PER_KEY;
+  const { success } = await perMinute.limit({ key: found.id });
+  if (!success) throw new ApiError(429, `Rate limit: ${plan === 'plus' ? 60 : 10} requests a minute per key. Wait a moment.`, 'rate_limit_exceeded', { 'Retry-After': '60' });
 
-  const daily = numberVar(env.DAILY_REQUESTS, 300);
+  const daily = allowed.api_daily;
   const counted = await env.DB.prepare('INSERT INTO api_usage (owner, day, requests) VALUES (?, ?, 1) ON CONFLICT (owner, day) DO UPDATE SET requests = requests + 1 WHERE requests < ? RETURNING requests')
     .bind(found.owner, today(), daily).first();
-  if (!counted) throw new ApiError(429, `Your account used today's ${daily} requests. More at 00:00 UTC.`, 'daily_limit_reached', { 'Retry-After': String(Math.ceil((Date.parse(today() + 'T00:00:00Z') + 86400000 - Date.now()) / 1000)) });
+  if (!counted) throw new ApiError(429, `Your account used today's ${daily} requests. More at 00:00 UTC${plan === 'plus' ? '' : `, or get Kani Plus for ${limits('plus', env).api_daily.toLocaleString('en-US')} a day: https://kani.kelus.org/plus/`}.`, 'daily_limit_reached', { 'Retry-After': String(Math.ceil((Date.parse(today() + 'T00:00:00Z') + 86400000 - Date.now()) / 1000)) });
   ctx.waitUntil(env.DB.prepare('UPDATE api_keys SET requests = requests + 1, last_used = ? WHERE id = ?').bind(Date.now(), found.id).run());
+  // The backend is reached through a Workers VPC service (env.BACKEND, a Cloudflare Tunnel with no public address) when bound,
+  // otherwise at BACKEND_URL. The VPC service picks the host and port; the URL only gives the path.
+  const send = env.BACKEND ? (url, init) => env.BACKEND.fetch(url, init) : fetch;
   let upstream;
   try {
-    upstream = await fetch(new URL('/v1/chat/completions', env.BACKEND_URL), { method: 'POST', body: text, signal: request.signal,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.BACKEND_SECRET}` } });
+    upstream = await send(new URL('/v1/chat/completions', env.BACKEND ? 'http://localhost' : env.BACKEND_URL), { method: 'POST', body: text, signal: request.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.BACKEND_SECRET}`, ...(allowed.priority && { 'X-Kani-Priority': '1' }) } });
   } catch {
-    throw new ApiError(502, 'Kani is unavailable right now. Try again in a minute.', 'backend_unavailable');
+    throw new ApiError(502, 'Kani is offline right now. Try again later.', 'backend_unavailable');
   }
   const type = upstream.headers.get('Content-Type') || '';
 
@@ -137,6 +162,7 @@ async function route(request, env, ctx, path) {
   if (request.method === 'POST' && path === '/v1/chat/completions') return complete(request, env, ctx);
   if (path.startsWith('/v1/auth/email/')) return authEmail(request, env, ctx, path);
   if (path === '/v1/keys' || path.startsWith('/v1/keys/')) return keys(request, env, path);
+  if (path === '/v1/billing' || path.startsWith('/v1/billing/')) return billing(request, env, path);
   throw new ApiError(404, 'Not found. Use POST /v1/chat/completions; docs at ' + KEY_PAGE, 'not_found');
 }
 
@@ -147,7 +173,7 @@ export default {
     try {
       response = await route(request, env, ctx, path);
     } catch (error) {
-      const known = error instanceof ApiError || error instanceof EmailError;
+      const known = error instanceof ApiError || error instanceof EmailError || error instanceof BillingError;
       if (!known) console.error(JSON.stringify({ path, error: path.startsWith('/v1/auth/email') ? 'Account email request failed' : error?.message }));
       response = json(known ? error.status : 500, { error: { message: known ? error.message : 'Something went wrong. Try again.',
         type: !known || error.status >= 500 ? 'server_error' : 'invalid_request_error', code: known ? error.code : 'server_error' } }, known ? error.headers : {});

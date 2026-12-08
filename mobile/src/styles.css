@@ -59,6 +59,17 @@ h1 { font-size: clamp(32px, 9vw, 44px); line-height: 1.08; letter-spacing: -1.2p
 textarea::placeholder, input::placeholder { color: var(--muted); opacity: .85; }
 .send-button { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
 .composer-note { margin: 7px 0 6px; font-size: 10px; color: var(--muted); text-align: center; }
+.attach-picture { flex: 0 0 38px; width: 38px; height: 42px; display: grid; place-items: center; color: var(--accent); margin-left: -10px; }
+.draw-toggle { margin-left: -6px; color: var(--muted, #8a8a8a); border-radius: 12px; }
+.draw-toggle.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.picture-preview { display: flex; gap: 10px; align-items: center; padding: 10px; margin-bottom: 10px; border-radius: 16px; background: var(--surface); border: var(--card-border); }
+.picture-preview img { width: 56px; height: 56px; object-fit: contain; border-radius: 8px; }
+.picture-preview div { flex: 1; min-width: 0; }
+.picture-preview strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.picture-preview small { display: block; font-size: 10px; line-height: 1.45; color: var(--muted); }
+.chat-image { display: block; width: 180px; max-width: 100%; height: auto; border-radius: 10px; margin-bottom: 8px; }
+.chat-image.drawn { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.picture-limits { font-size: 11px; color: var(--muted); margin: 7px 0 0 37px; }
 
 
 .tabbar { display: flex; flex: 0 0 auto; justify-content: space-around; margin: 4px 12px calc(env(safe-area-inset-bottom) + 10px); padding: 6px; border-radius: 24px;

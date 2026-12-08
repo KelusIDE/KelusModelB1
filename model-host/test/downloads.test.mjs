@@ -9,6 +9,19 @@ const model = catalog.models['otter-4-12'];
 const url = `https://models.example/v1/otter-4-12/${model.sha256}/b1.bin`;
 const request = (options = {}) => new Request(url, options);
 
+test('visual questions have a separate immutable export from captions', async () => {
+  const visual = catalog.models['aspectus-vqa-1'];
+  assert.match(visual.name, /experimental/);
+  assert.notEqual(visual.sha256, catalog.models['aspectus-2'].sha256);
+  let downloaded;
+  const response = await serve(new Request(`https://models.example/v1/aspectus-vqa-1/${visual.sha256}/b1.bin`), async target => {
+    downloaded = target;
+    return new Response('x', { headers: { 'Content-Length': String(visual.bytes) } });
+  });
+  assert.equal(response.status, 200);
+  assert.equal(downloaded, `https://github.com/${catalog.repository}/releases/download/${visual.tag}/${visual.asset}`);
+});
+
 test('only known checksum-pinned model exports can be downloaded', async () => {
   const fetcher = () => { throw new Error('Must not access network'); };
   for (const path of ['/https://example.com', url.replace(model.sha256, '0'.repeat(64)), url + '?url=https://example.com']) {
@@ -85,4 +98,66 @@ test('verified browser cache avoids a second download and repairs damaged cache'
     assert.equal(stored.size, 0);
     await assert.rejects(loadWeights(base, manifest, async () => new Response('x')), /incomplete/);
   } finally { globalThis.caches = originalCache; globalThis.location = originalLocation; }
+});
+
+test('a model added after the snapshot is fetched from its own release', async () => {
+  const later = catalog.models['shape-1'], seen = [];
+  const response = await serve(new Request(`https://models.example/v1/shape-1/${later.sha256}/b1.bin`), async target => {
+    seen.push(target);
+    return new Response('x', { headers: { 'Content-Length': String(later.bytes) } });
+  });
+  assert.equal(response.status, 200);
+  assert.equal(seen[0], `https://github.com/${catalog.repository}/releases/download/${later.tag}/${later.asset}`);
+});
+
+test('picture downloads assemble out-of-order ranges and retry only a failed chunk', async () => {
+  const bytes = Uint8Array.from({ length: 19 }, (_, i) => i);
+  const manifest = { bytes: bytes.length, weights_sha256: createHash('sha256').update(bytes).digest('hex') };
+  const calls = new Map();
+  let active = 0, peak = 0;
+  const fetcher = async (_, { headers, signal }) => {
+    assert.ok(signal instanceof AbortSignal);
+    const [, a, b] = headers.Range.match(/^bytes=(\d+)-(\d+)$/), start = +a, end = +b;
+    calls.set(start, (calls.get(start) || 0) + 1);
+    if (start === 4 && calls.get(start) === 1) throw new Error('Interrupted transfer');
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setTimeout(resolve, start === 0 ? 15 : 1));
+    active--;
+    return new Response(bytes.slice(start, end + 1), { status: 206, headers: { 'Content-Range': `bytes ${start}-${end}/${bytes.length}` } });
+  };
+  const got = await loadWeights('models/range-test/', manifest, fetcher, { chunkBytes: 4 });
+  assert.deepEqual(new Uint8Array(got), bytes);
+  assert.equal(calls.get(4), 2);
+  assert.equal(calls.get(0), 1);
+  assert.equal(peak, 3);
+});
+
+test('picture downloads reject ignored, malformed, truncated and corrupted ranges', async () => {
+  const bytes = Uint8Array.from({ length: 10 }, (_, i) => i);
+  const manifest = { bytes: bytes.length, weights_sha256: createHash('sha256').update(bytes).digest('hex') };
+  for (const failure of ['ignored', 'range', 'short', 'corrupt']) {
+    await assert.rejects(loadWeights('models/bad-range/', manifest, async (_, { headers }) => {
+      const [, a, b] = headers.Range.match(/^bytes=(\d+)-(\d+)$/), start = +a, end = +b;
+      const part = bytes.slice(start, end + 1);
+      if (failure === 'corrupt') part[0] ^= 1;
+      return new Response(failure === 'short' ? part.slice(1) : part, {
+        status: failure === 'ignored' ? 200 : 206,
+        headers: { 'Content-Range': failure === 'range' ? 'bytes 0-3/99' : `bytes ${start}-${end}/${bytes.length}` },
+      });
+    }, { chunkBytes: 4 }), /range|incomplete|verification/);
+  }
+});
+
+
+test('multilingual pilot uses its pinned release and preserves the default Otter snapshot', async () => {
+  const pilot = catalog.models['multilingual-8-v1'];
+  assert.match(pilot.name, /experimental/);
+  assert.notEqual(pilot.sha256, catalog.models['otter-4-12'].sha256);
+  let target;
+  const response = await serve(new Request(`https://models.example/v1/multilingual-8-v1/${pilot.sha256}/b1.bin`), async url => {
+    target = url;
+    return new Response('x', { headers: { 'Content-Length': String(pilot.bytes) } });
+  });
+  assert.equal(response.status, 200);
+  assert.equal(target, `https://github.com/${catalog.repository}/releases/download/${pilot.tag}/${pilot.asset}`);
 });

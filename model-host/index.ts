@@ -1,6 +1,6 @@
 import catalog from './catalog.json' with { type: 'json' };
+import assets from './assets.json' with { type: 'json' };
 
-const RELEASE = `https://github.com/${catalog.repository}/releases/download/${catalog.tag}/`;
 const DOWNLOAD_HOSTS = new Set(['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -16,14 +16,17 @@ const failure = (status: number, message: string, headers: Record<string, string
 export async function serve(request: Request, fetcher: typeof fetch = fetch): Promise<Response> {
   const url = new URL(request.url);
   const match = url.pathname.match(/^\/v1\/([a-z0-9-]+)\/([a-f0-9]{64})\/b1\.bin$/);
-  if (!match) return failure(404, 'Unknown model export.');
-  const models: Record<string, typeof catalog.models['seal-3']> = catalog.models;
-  const model = Object.hasOwn(models, match[1]) ? models[match[1]] : null;
-  if (!model || model.sha256 !== match[2] || url.search) return failure(404, 'Unknown model export.');
+  const models: Record<string, typeof catalog.models['seal-3'] & { tag?: string }> = catalog.models;
+  const assetMatch = url.pathname.match(/^\/assets\/([a-z0-9-]+)\/([a-f0-9]{64})\/([a-zA-Z0-9_.-]+)$/);
+  const extra: Record<string, typeof assets['cide-qwen-v1']> = assets;
+  const asset = assetMatch && Object.hasOwn(extra, assetMatch[1]) ? extra[assetMatch[1]] : null;
+  const model = match && Object.hasOwn(models, match[1]) ? models[match[1]] : asset;
+  if (!model || model.sha256 !== (match?.[2] ?? assetMatch?.[2]) || url.search ||
+      (asset && asset.filename !== assetMatch?.[3])) return failure(404, 'Unknown model export.');
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Max-Age': '86400' } });
   if (!['GET', 'HEAD'].includes(request.method)) return failure(405, 'Use GET or HEAD.', { Allow: 'GET, HEAD, OPTIONS' });
   const etag = `"${model.sha256}"`;
-  const headers = new Headers({ ...CORS, 'Content-Type': 'application/octet-stream', 'Content-Length': String(model.bytes),
+  const headers = new Headers({ ...CORS, 'Content-Type': asset?.contentType ?? 'application/octet-stream', 'Content-Length': String(model.bytes),
     'Cache-Control': 'public, max-age=31536000, immutable', ETag: etag, 'X-Weights-Sha256': model.sha256, 'Accept-Ranges': 'bytes' });
   if ((request.headers.get('If-None-Match') || '').split(',').some(value => value.trim().replace(/^W\//, '') === etag || value.trim() === '*')) {
     headers.delete('Content-Length');
@@ -37,9 +40,11 @@ export async function serve(request: Request, fetcher: typeof fetch = fetch): Pr
       return failure(416, 'Invalid byte range.', { 'Content-Range': `bytes */${model.bytes}` });
     }
   }
-  let upstreamUrl = RELEASE + model.asset;
+  // A model added after the main snapshot names its own release, because a published snapshot never changes.
+  const start = `https://github.com/${catalog.repository}/releases/download/${model.tag ?? catalog.tag}/${model.asset}`;
+  let upstreamUrl = start, retries = 0;
   try {
-    for (let attempt = 0; attempt < 4; attempt++) {
+    for (let attempt = 0; attempt < 8; attempt++) {
       const target = new URL(upstreamUrl);
       if (target.protocol !== 'https:' || !DOWNLOAD_HOSTS.has(target.hostname) || target.username || target.password) {
         return failure(502, 'Unexpected model download destination.');
@@ -56,6 +61,13 @@ export async function serve(request: Request, fetcher: typeof fetch = fetch): Pr
       }
       if (![200, 206].includes(upstream.status) || !upstream.body) {
         await upstream.body?.cancel();
+        // GitHub's release downloads fail now and then (5xx, rate limits); start over from the release link twice.
+        if ((upstream.status >= 500 || upstream.status === 429) && retries < 2) {
+          retries += 1;
+          upstreamUrl = start;
+          await new Promise(resolve => setTimeout(resolve, 300 * retries));
+          continue;
+        }
         return failure(502, 'GitHub model download is temporarily unavailable.');
       }
       const length = upstream.headers.get('Content-Length');

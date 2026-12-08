@@ -9,6 +9,7 @@ export function KaniMark({ className = '' }: { className?: string }) {
 
 const paths: Record<string, ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
+  train: <><path d="m3 8 9-5 9 5-9 5-9-5Zm4 3v6c3 3 7 3 10 0v-6M21 8v8" /></>,
   history: <><path d="M4 10a8 8 0 1 1 .8 6M4 4v6h6" /><path d="M12 7v5l3 2" /></>,
   arrow: <path d="M12 19V5m-6 6 6-6 6 6" />,
   diagonal: <path d="M6 18 18 6M6 6h12v12" />,
@@ -19,6 +20,7 @@ const paths: Record<string, ReactNode> = {
   tune: <><path d="M4 7h16M4 17h16" /><circle cx="9" cy="7" r="2.5" /><circle cx="15" cy="17" r="2.5" /></>,
   check: <path d="m5 12 4 4L19 6" />,
   chat: <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z" />,
+  image: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" /></>,
 };
 
 export function Icon({ name, className = '' }: { name: keyof typeof paths; className?: string }) {

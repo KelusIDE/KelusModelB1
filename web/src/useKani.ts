@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  PLACES_CALL, SEARCH_CALL, browserLocation, extractSvg, findPlaces, gpuModel, loadAccount, loadModel, maybePlaces, maybeSearch, placesPhrase, placesReply, placesSummary,
-  prepareAttachments, prepareReply, searchedAnswer, spokenAnswer,
-  svgPrompt, svgRequest, webAnswer, webRequest,
-  type Account, type Attachment, type GpuModel, type Model, type PlacesResult, type PreparedFiles, type Role, type SavedChat, type StoredTurn, type Turn, type User,
+  PLACES_CALL, SEARCH_CALL, browserLocation, findWeather, storedWeatherUnit, weatherPhrase, weatherRequest, weatherText, extractSvg, findPlaces, gpuModel, loadAccount, loadModel, maybePlaces, maybeSearch, placesPhrase, placesReply, placesSummary,
+  prepareAttachments, prepareReply, searchedAnswer, spokenAnswer, isInspection, loadPictureModel, picturePixels,
+  svgPrompt, svgRequest, webAnswer, webRequest, setLookupToken,
+  type Account, type Attachment, type GpuModel, type Model, type PictureModel, type PlacesResult, type PreparedFiles, type WeatherResult, type Role, type SavedChat, type StoredTurn, type Turn, type User,
 } from './engine';
 import type { TutorNote } from './English';
+import { asksForSize, resizedShape } from './shape/followUp.mjs';
+import { isShapeReply, wantsShape } from './shape/route.mjs';
+import { spacedNames } from './shape/wording.mjs';
+import { withAskedWord } from './shape/names.mjs';
 import type { SpokenWord } from './voice';
+import { pictureRoute, QUESTION_LIMITS } from './pictureRoute.mjs';
+import { pictureRequest, pictureSubject } from './pictureRequest.mjs';
+import { promptProblem } from './pixelsPrompt.mjs';
+import { drawPicture, pixelsLabel } from './pixelsClient';
 
 export const LABELS: Record<string, string> = {
   local_clock: 'LOCAL CLOCK', local_calculator: 'LOCAL CALCULATOR', web: 'WEB · WIKIPEDIA', web_search: 'WEB SEARCH',
-  file_analysis: 'LOCAL FILE INSPECTION', document: 'FROM YOUR PDF', crisis_support: 'SUPPORT · FIXED SAFETY MESSAGE', places: 'PLACES SEARCH',
+  file_analysis: 'LOCAL FILE INSPECTION', picture: 'KANI ASPECTUS · PICTURE', picture_answer: 'KANI ASPECTUS · VISUAL ANSWER (EXPERIMENTAL)', document: 'FROM YOUR PDF', crisis_support: 'SUPPORT · FIXED SAFETY MESSAGE', places: 'PLACES SEARCH', weather: 'WEATHER · OPENWEATHER', pixels: 'KANI PIXELS V4 · PICTURE (EXPERIMENTAL)',
 };
 
 export const labelFor = (source: string, model: string) =>
@@ -20,11 +28,19 @@ export const HINT = 'Enter to send · Shift + Enter for a new line · Temperatur
 
 
 export const MODELS = [
-  { id: 'otter-4-12', name: 'Kani Otter 4.12', base: 'models/otter-4-12/', about: 'Newest and smartest · 206 MB' },
+  { id: 'otter-4-13', name: 'Kani Otter 4.13', base: 'models/otter-4-13/', helper: 'models/shape-2/',
+    about: 'Newest and smartest: bigger (306M), knows more facts, less emotional. Also makes colored 3D models for games ("make me a red cartoon plane") · 307 MB, 3D adds 20 MB on first use' },
+  { id: 'otter-4-12', name: 'Kani Otter 4.12', base: 'models/otter-4-12/', helper: 'models/shape-2/',
+    about: 'Previous chat model, smaller and faster to load. Also makes 3D models · 206 MB' },
+  { id: 'multilingual-8-v1', name: 'Kani Multilingual 8 (experimental)', base: 'models/multilingual-8-v1/', about: 'English, Korean, Japanese, Chinese, Spanish, French, German and Portuguese pilot. Can repeat or answer incorrectly; fluency unverified · 206 MB' },
+  { id: 'shape-2', name: 'Kani Shape 2', base: 'models/shape-2/', about: 'Colored 3D models for games: GLB with PBR materials, or STL for printing. Cartoon planes, cars, chests, potions, food, buildings and more · 20 MB' },
+  { id: 'shape-1', name: 'Kani Shape 1', base: 'models/shape-1/', about: 'Previous 3D model: uncolored STL for printing (mugs, gears, stands, toys) · 20 MB' },
   { id: 'otter-4-3', name: 'Kani Otter 4.3', base: 'models/otter-4-3/', about: 'Faster to load · 89 MB' },
   { id: 'big-v2', name: 'Big Kani v2 (experimental)', base: 'models/big-v2/', about: 'Experimental, 205.6M parameters · 206 MB' },
-  { id: 'cide-4-5', name: 'Cide 4.5', base: 'models/cide-4-5/', about: 'Coding: better Python, 19 languages, big websites, follows the chat. Kel programs are often wrong · 206 MB' },
-  { id: 'cide-4-3', name: 'Cide 4.3', base: 'models/cide-4-3/', about: 'Previous coder · 206 MB' },
+  { id: 'cide-qwen-v1', name: 'Cide Qwen (experimental)', base: 'models/cide-qwen-v1/', engine: 'qwen', about: 'Qwen2.5-Coder 1.5B fine-tuned by Kelus for coding. Requires WebGPU with FP16 support · 877 MB on first use' },
+  { id: 'cide-5-1', name: 'Cide 5.1', base: 'models/cide-5-1/', about: 'Newest coder: bigger (306M). Websites with the features you ask for, big pages, Python, 19 languages, React and terminal commands. Kel programs are often wrong · 307 MB' },
+  { id: 'cide-4-5', name: 'Cide 4.5', base: 'models/cide-4-5/', about: 'Previous coder, smaller and faster to load · 206 MB' },
+  { id: 'cide-4-3', name: 'Cide 4.3', base: 'models/cide-4-3/', about: 'Older coder · 206 MB' },
   { id: 'cide-4-2', name: 'Cide 4.2', base: 'models/cide-4-2/', about: 'Older coder · 206 MB' },
   { id: 'cide-4-1', name: 'Cide 4.1', base: 'models/cide-4-1/', about: 'Older coder · 206 MB' },
   { id: 'cide-3', name: 'Cide 3', base: 'models/cide-3/', about: 'Older coder · 206 MB' },
@@ -41,15 +57,18 @@ const savedModel = (): ModelId => {
 };
 
 
-export interface Item { id: string; role: Role; content: string; source: string; receipt?: string; done: boolean; by?: string; places?: PlacesResult;
+export interface Item { id: string; role: Role; content: string; source: string; receipt?: string; done: boolean; by?: string; places?: PlacesResult; weather?: WeatherResult; picture?: { url: string; prompt: string; seed: number; width: number; height: number };
   note?: TutorNote; heard?: SpokenWord[] }
 // English practice: the tutor's note and the spoken words go on the user's message; onReply gets the finished reply (to read it aloud).
-export interface SendExtras { note?: TutorNote; heard?: SpokenWord[]; onReply?: (reply: string, source: string) => void }
+export interface SendExtras { note?: TutorNote; heard?: SpokenWord[]; onReply?: (reply: string, source: string) => void; picture?: boolean }
 interface TranscriptTurn extends StoredTurn { excludeFromContext?: boolean }
 
 
 
 const channel = new MessageChannel();
+// Kani Aspectus, the picture describer (site/aspectus.js; files from kelus/export_aspectus.py).
+// Kani Aspectus 2 weights are pinned in the model host catalog.
+// "What is in this picture?" and the like: the description is the answer.
 const nextFrame = () => new Promise<void>(resolve => {
   if (!document.hidden) { requestAnimationFrame(() => resolve()); return; }
   channel.port1.onmessage = () => resolve();
@@ -81,7 +100,8 @@ export function useKani(onNewChat: () => void) {
 
 
   const transcript = useRef<TranscriptTurn[]>([]);
-  const refs = useRef({ model: null as Model | null, coding: false, lastAskOnly: false, busy: false, stopped: false, aborter: null as AbortController | null,
+  const refs = useRef({ model: null as Model | null, coding: false, shaping: false, lastAskOnly: false,
+    helper: null as string | null, shaper: null as Promise<Model> | null, pictures: {} as Record<string, Promise<PictureModel> | undefined>, busy: false, stopped: false, aborter: null as AbortController | null,
     chatId, saved: false, private: false, account: null as Account | null, user: null as User | null,
     stopWatchingChats: null as null | (() => void), onNewChat });
   refs.current.onNewChat = onNewChat;
@@ -108,10 +128,20 @@ export function useKani(onNewChat: () => void) {
   }, []);
 
   const send = useCallback(async (raw: string, attached: Attachment[], temperatureSetting: number, extras: SendExtras = {}): Promise<boolean> => {
-    const r = refs.current, model = r.model;
-    if (r.busy || !model || (!raw.trim() && !attached.length)) return false;
+    const r = refs.current, chat = r.model;
+    if (r.busy || !chat || (!raw.trim() && !attached.length)) return false;
     const withFiles = attached.length > 0;
     const prompt = raw.trim() || 'Analyze these files.';
+    // With a 3D helper, a request for an object (or a new size for the last one) goes to Kani Shape 1 and everything else to the chat model.
+    // A request for a picture ("make a banana image", "draw a lake") goes to Kani Pixels v4 on WebGPU, not to a text model.
+    // Image mode (the Image button) draws every message, whichever model is chosen.
+    const drawAsk = withFiles ? null : extras.picture ? pictureSubject(prompt) : !r.coding && !r.shaping ? pictureRequest(prompt) : null;
+    const afterShape = isShapeReply(transcript.current[transcript.current.length - 1]?.content ?? '');
+    const handOff = !drawAsk && Boolean(r.helper) && !withFiles && (wantsShape(spacedNames(prompt), afterShape) || (afterShape && asksForSize(prompt)));
+    const shaping = r.shaping || handOff, coding = r.coding || handOff;
+    // Weather questions go to OpenWeather (through the search Worker), not to the model.
+    const weatherAsk = !withFiles && !shaping && !coding && !drawAsk ? weatherRequest(prompt) : null;
+    let model: Model = chat;
     let fileTurn: PreparedFiles | undefined;
     try { if (withFiles) fileTurn = prepareAttachments(prompt, attached, model.tokenizer, model.config.context, model.config.context >= 1024 ? 768 : 240); }
     catch (failure) { setError(message(failure)); return false; }
@@ -127,21 +157,102 @@ export function useKani(onNewChat: () => void) {
     let reply = '', source = 'model', saved = '';
     const started = performance.now();
     try {
-      const temperature = Math.min(2, Math.max(0, temperatureSetting || 0));
+      // Its 3D part (Kani Shape 1, 20 MB) downloads the first time someone asks for an object, and runs on the CPU so it never shares the GPU.
+      if (handOff) {
+        if (!r.shaper) {
+          update({ content: 'Getting 3D ready…' });
+          const helper = r.helper!, shaper = loadModel(helper);
+          r.shaper = shaper;
+          shaper.catch(() => { if (refs.current.shaper === shaper) refs.current.shaper = null; });
+        }
+        model = await r.shaper;
+        update({ content: '' });
+      }
+      // A shape program is numbers that must add up, so random picks only break it.
+      const temperature = shaping ? 0 : Math.min(2, Math.max(0, temperatureSetting || 0));
+      const images = attached.filter(f => f.kind === 'image' && f.blob);
+      let seen = '', imageAnswer = '';
+      const picture = pictureRoute(prompt, isInspection(prompt));
+      const askingImage = images.length > 0 && picture.question;
+      if (images.length) {
+        update({ content: r.pictures[picture.base] ? 'Looking at the picture…' : 'Downloading Aspectus (200 MB, first use)…', source: picture.source });
+        if (!r.pictures[picture.base]) {
+          const loading = loadPictureModel(picture.base);
+          r.pictures[picture.base] = loading;
+          loading.catch(() => { if (refs.current.pictures[picture.base] === loading) delete refs.current.pictures[picture.base]; });
+        }
+        try {
+          const describer = await r.pictures[picture.base]!;
+          update({ content: 'Looking at the picture…' });
+          await nextFrame();
+          if (askingImage) {
+            imageAnswer = images.length !== 1 ? 'Attach one image at a time when asking an image question.' : describer.config.question_format === 'question-answer-v1'
+              ? describer.answer(await picturePixels(images[0].blob!, describer.config.image_size, 'contain'), prompt, { maxTokens: 110 }).trim() || 'Aspectus did not produce an answer. Try a clearer image or paste the question as text.'
+              : 'This Aspectus checkpoint can describe pictures, but it has not learned to answer image questions or read worksheets yet. Paste the question as text to ask Kani directly.';
+          }
+          const style = /\b(?:in detail|detailed|details|every ?thing|fully|carefully)\b/i.test(prompt) ? 'detailed' : 'caption';
+          const lines: string[] = [];
+          for (const f of imageAnswer ? [] : images) {
+            const result = describer.look(await picturePixels(f.blob!, describer.config.image_size), { style, beam: 5 });
+            const things = result.things.length ? ` (Things it sees: ${result.things.map(t => t.name.toLowerCase()).join(', ')}.)` : '';
+            lines.push(`${images.length > 1 ? f.name + ': ' : ''}${result.description.trim()}${things}`);
+            await nextFrame();
+          }
+          seen = lines.join('\n\n');
+        } catch (error) {
+          seen = '';
+          if (askingImage) imageAnswer = `I could not answer from this image. ${(error as Error).message || 'Try again.'}`;
+        }
+      }
+      const describeOnly = Boolean(seen) && Boolean(fileTurn?.helper) && !picture.question;
+      if (seen && !describeOnly && fileTurn) {
+        const picture = `Picture${images.length > 1 ? 's' : ''}, as Kani Aspectus described ${images.length > 1 ? 'them' : 'it'} (it can be wrong):\n${seen}`;
+        fileTurn = fileTurn.helper ? { helper: false, text: `${picture}\n\nQuestion: ${prompt}`, receipt: 'Picture described on this device by Kani Aspectus; the pixels stay local.' }
+          : { ...fileTurn, text: `${picture}\n\n${fileTurn.text}` };
+      }
       // A searched answer goes back to the model as the answer alone, without the search line and the sources.
       let context: Turn[] = transcript.current.filter(turn => !turn.excludeFromContext).slice(-15)
         .map(({ role, content, source }) => ({ role, content: source === 'model_web' ? spokenAnswer(content) : content }));
       if (fileTurn) context = [{ role: 'user', content: fileTurn.text }];
       // Cide 4.2 and older learned from single requests: an earlier page in the chat derails the next ask, so they see only the latest.
       else if (r.lastAskOnly) context = context.slice(-1);
+      // Otter never learned shape programs: earlier 3D requests and their programs stay out of what it reads.
+      else if (r.helper && !shaping) context = context.filter((turn, i, all) => !isShapeReply(turn.role === 'assistant' ? turn.content : all[i + 1]?.role === 'assistant' ? all[i + 1].content : ''));
+      // Kani Shape learned from single requests, and an earlier object derails the next ask (a gear after a cat gave a smaller cat).
+      const resized = shaping && !withFiles ? resizedShape(context) : null;
+      if (shaping) context = context.slice(-1).map(turn => turn.role === 'user' ? { ...turn, content: spacedNames(turn.content) } : turn);
       if (context[0]?.role !== 'user') context = context.slice(1);
-      const drawing = withFiles ? null : svgRequest(context[context.length - 1].content);
+      const drawing = withFiles || shaping ? null : svgRequest(context[context.length - 1].content);
       if (drawing) context = [{ role: 'user', content: svgPrompt(drawing) }];
-      const maxTokens = r.coding ? Math.min(4096, model.config.context) : model.config.context >= 1024 ? 768 : drawing ? Math.min(512, model.config.context) : 240;
-      const online = withFiles ? null : webRequest(prompt);
-      const { retained, omitted, tool } = online || fileTurn?.helper ? { retained: [], omitted: 0, tool: null } : prepareReply(model, context, maxTokens);
-      if (fileTurn?.helper) {
+      const maxTokens = coding ? Math.min(4096, model.config.context) : shaping && model.config.context >= 2048 ? 1400 : model.config.context >= 1024 ? 768 : drawing ? Math.min(512, model.config.context) : 240;
+      const online = withFiles || shaping || drawAsk ? null : webRequest(prompt);
+      const { retained, omitted, tool } = drawAsk || imageAnswer || weatherAsk || online || resized || describeOnly || fileTurn?.helper ? { retained: [], omitted: 0, tool: null } : prepareReply(model, context, maxTokens);
+      if (drawAsk) {
+        source = 'pixels';
+        const problem = promptProblem(drawAsk);
+        if (problem) reply = problem;
+        else {
+          r.aborter = new AbortController();
+          update({ content: pixelsLabel({ phase: 'prepare', current: 0, total: 1 }), source });
+          const drawn = await drawPicture(drawAsk, progress => update({ content: pixelsLabel(progress) }), r.aborter.signal);
+          const url = URL.createObjectURL(drawn.blob);
+          reply = `Here is a ${drawn.width} × ${drawn.height} picture of “${drawn.prompt}”, drawn on this device by Kani Pixels v4 and enlarged by Kelus’s own upscalers. It is experimental: scenes, landscapes and colors come out best; food, animals, faces and text are often smudges. For more control, open Images.`;
+          update({ content: reply, picture: { url, prompt: drawn.prompt, seed: drawn.seed, width: drawn.width, height: drawn.height } });
+        }
+      } else if (imageAnswer) {
+        reply = imageAnswer; source = 'picture_answer';
+      } else if (resized) {
+        reply = resized;
+      } else if (describeOnly) {
+        reply = seen; source = 'picture';
+      } else if (fileTurn?.helper) {
         reply = fileTurn.text; source = fileTurn.source || 'file_analysis';
+      } else if (weatherAsk) {
+        source = 'weather'; r.aborter = new AbortController();
+        update({ content: `Checking ${weatherPhrase(weatherAsk)}…`, source });
+        const found = await findWeather(weatherAsk, { locate: browserLocation, signal: r.aborter.signal });
+        reply = weatherText(found, storedWeatherUnit());
+        update({ content: reply, weather: found.status === 'found' ? found : undefined });
       } else if (online) {
         r.aborter = new AbortController();
         update({ content: online.mode === 'read' ? 'Reading Wikipedia…' : 'Searching the web…', source: online.mode === 'read' ? 'web' : 'web_search' });
@@ -182,11 +293,13 @@ export function useKani(onNewChat: () => void) {
           }
         }
       }
+      // Tags carry exactly the word asked for: the model only knows the 49 words it saw in training.
+      if (shaping && !resized && !r.stopped) reply = withAskedWord(reply, prompt);
       update({ content: reply || '(The model ended its reply without text. Try another wording.)', source, done: true,
-        receipt: fileTurn && !fileTurn.helper ? fileTurn.receipt : undefined });
+        receipt: source === 'picture_answer' ? QUESTION_LIMITS : fileTurn && !fileTurn.helper ? fileTurn.receipt : undefined });
       if (drawing && !(source === 'model' && hasSvg(reply)) && !r.stopped) setError('The model did not produce a complete, supported SVG. Its response is shown above.');
-      setInfo(`${source.startsWith('web') ? 'Retrieved online' : source === 'model_web' ? 'Searched the web, then answered on this device' : source === 'places' ? 'Looked up on a map service' : source === 'document' ? 'Read your PDF on this device' : 'Generated on this device'} in ${((performance.now() - started) / 1000).toFixed(2)}s`
-        + (omitted ? ' · Older turns omitted to fit this model' : '') + (r.private ? ' · Attachment chat stays local; not saved to your account.' : ' · Review and test generated code.'));
+      setInfo(`${source.startsWith('web') ? 'Retrieved online' : source === 'model_web' ? 'Searched the web, then answered on this device' : source === 'places' ? 'Looked up on a map service' : source === 'weather' ? 'Looked up on OpenWeather' : source === 'pixels' ? 'Drawn on this device by Kani Pixels v4' : source === 'document' ? 'Read your PDF on this device' : source === 'picture_answer' ? 'Answered on this device by experimental Aspectus VQA' : source === 'picture' ? 'Described on this device by Kani Aspectus (it can be wrong)' : 'Generated on this device'} in ${((performance.now() - started) / 1000).toFixed(2)}s`
+        + (omitted ? ' · Older turns omitted to fit this model' : '') + (r.private ? ' · Attachment chat stays local; not saved to your account.' : shaping ? ' · Check the size before you print.' : source === 'pixels' ? '' : ' · Review and test generated code.'));
       transcript.current.push({ role: 'assistant', content: saved || reply, source, excludeFromContext: withFiles });
       void persist();
       if (!r.stopped) extras.onReply?.(reply, source);
@@ -217,6 +330,8 @@ export function useKani(onNewChat: () => void) {
   const onUser = useCallback((next: User | null) => {
     const r = refs.current, wasSignedIn = Boolean(r.user);
     r.user = next; setUser(next);
+    // Web lookups count against the signed-in account's daily allowance (Free 30, Kani Plus 500) instead of the visitor one.
+    setLookupToken(next ? () => next.getIdToken() : null);
     r.stopWatchingChats?.(); r.stopWatchingChats = null; setSavedChats([]);
     if (next && r.account) {
       const account = r.account;
@@ -229,34 +344,48 @@ export function useKani(onNewChat: () => void) {
 
   const deleteChat = useCallback(async (chat: SavedChat) => {
     const r = refs.current;
-    if (!r.account || !r.user || !confirm('Delete this chat from your account? This cannot be undone.')) return;
+    if (!r.account || !r.user || !confirm('Delete this chat from your account? This cannot be undone.')) return false;
     try {
       await r.account.deleteChat(r.user.uid, chat.id);
       if (chat.id === r.chatId) startChat();
-    } catch (failure) { setError('Could not delete the chat: ' + r.account.friendlyError(failure)); }
+      return true;
+    } catch (failure) { setError('Could not delete the chat: ' + r.account.friendlyError(failure)); return false; }
   }, [startChat]);
 
 
 
 
-  const base = MODELS.find(m => m.id === modelId)!.base;
+  const chosenModel = MODELS.find(m => m.id === modelId)!;
+  const base = chosenModel.base, helper = 'helper' in chosenModel ? chosenModel.helper : null;
   useEffect(() => {
     let live = true, gpu: GpuModel | null = null;
-    refs.current.model = null; setModel(null); setStatus('loading'); setUpdateAvailable(false); setEngine('');
+    refs.current.model = null; refs.current.helper = null; refs.current.shaper = null; setModel(null); setStatus('loading'); setUpdateAvailable(false); setEngine('');
     const use = (chosen: Model, name: string) => { refs.current.model = chosen; setModel(chosen); setEngine(name); };
+    // A public coder fine-tuned by Kelus Corp. (Cide on Qwen2.5-Coder) runs on transformers.js instead of Kani's engine.
+    if ('engine' in chosenModel && chosenModel.engine === 'qwen') {
+      import('./qwenModel').then(module => module.loadQwenModel(base)).then(loaded => {
+        if (!live) { loaded.destroy(); return; }
+        gpu = loaded as unknown as GpuModel;
+        refs.current.shaping = false; refs.current.coding = true; refs.current.lastAskOnly = false; refs.current.helper = helper;
+        use(loaded, loaded.name); setStatus('ready');
+      }).catch(failure => { if (live) { setStatus('failed'); setError(message(failure)); } });
+      return () => { live = false; gpu?.destroy(); };
+    }
     loadModel(base).then(async loaded => {
       if (!live) return;
       // WebGPU where the browser has it; the WebAssembly engine without it, or once the GPU is lost.
       gpu = await gpuModel(loaded).catch(() => null);
       if (!live) { gpu?.destroy(); return; }
-      refs.current.coding = modelId.startsWith('cide');
+      refs.current.shaping = modelId.startsWith('shape');
+      refs.current.coding = modelId.startsWith('cide') || refs.current.shaping;
       refs.current.lastAskOnly = /^cide-(2|3|4-1|4-2)$/.test(modelId);
       const onGpu = gpu;
       if (onGpu) void onGpu.lost.then(() => { if (live && refs.current.model === onGpu) use(loaded, ''); });
+      refs.current.helper = helper;
       use(onGpu || loaded, onGpu?.name || ''); setStatus('ready');
     }).catch(failure => { if (live) { setStatus('failed'); setError(message(failure)); } });
     return () => { live = false; gpu?.destroy(); };
-  }, [base, modelId]);
+  }, [base, helper, modelId]);
 
   const chooseModel = useCallback((id: ModelId) => {
     if (refs.current.busy) return;

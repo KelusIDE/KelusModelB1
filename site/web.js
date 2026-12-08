@@ -1,4 +1,5 @@
 import { normalized, supportReply } from './support.js';
+import { lookupHeaders, noteLookups } from './lookups.js';
 const API='https://en.wikipedia.org/w/api.php', DDG='https://api.duckduckgo.com/';
 const PROXY='https://somewhat.chatgpt-ai-5-2o2.workers.dev/search', LANGSEARCH='https://api.langsearch.com/v1/web-search';
 let retryAt=0;
@@ -37,8 +38,8 @@ function instantAnswer(data) {
 const NODE=typeof process!=='undefined'&&Boolean(process.versions?.node);
 
 async function webResults(query, fetcher, signal, key) {
-  const response=await fetcher(key?LANGSEARCH:PROXY,{method:'POST',headers:{'Content-Type':'application/json',...(!key&&NODE?{Origin:'https://kelus-b1.web.app'}:{}),...(key?{Authorization:`Bearer ${key}`}:{})},
-    body:JSON.stringify(key?{query,count:5,contents:{text:true}}:{query}),...options(signal)});
+  const response=noteLookups(await fetcher(key?LANGSEARCH:PROXY,{method:'POST',headers:{'Content-Type':'application/json',...(!key&&NODE?{Origin:'https://kelus-b1.web.app'}:{}),...(key?{Authorization:`Bearer ${key}`}:await lookupHeaders())},
+    body:JSON.stringify(key?{query,count:5,contents:{text:true}}:{query}),...options(signal)}));
   const raw=await response.text();
   if(raw.length>600000)throw new Error('the response was too large');
   let data={};try{data=raw?JSON.parse(raw):{};}catch{throw new Error(`unexpected reply (${response.status})`);}

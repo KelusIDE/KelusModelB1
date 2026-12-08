@@ -9,7 +9,8 @@
       "**/*.ipa",
       "_headers",
       "_redirects",
-      "**/b1.bin"
+      "**/b1.bin",
+      "**/denoiser.data"
     ],
     "headers": [
       {
@@ -89,6 +90,11 @@
         "type": 302
       },
       {
+        "source": "/models/cide-5-1/b1.bin",
+        "destination": "https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/cide-5-1/75c5b4212832ae4d605737babea95f1806132f4aa8b2e6bdf405ecb955b2b289/b1.bin",
+        "type": 302
+      },
+      {
         "source": "/models/cide-4-5/b1.bin",
         "destination": "https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/cide-4-5/7e3082c77f82881f76955605217caaaee4cdd951073e573b6e678dc1764b1b51/b1.bin",
         "type": 302
@@ -96,6 +102,11 @@
       {
         "source": "/models/otter-4-11/b1.bin",
         "destination": "https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/otter-4-11/2e79f58bc0f9007ffe57e8052e5ae84f83693741e896ad10494e78ec98369c08/b1.bin",
+        "type": 302
+      },
+      {
+        "source": "/models/otter-4-13/b1.bin",
+        "destination": "https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/otter-4-13/53a2f1696e03d2b8710db4c2e521ac2eec96df704194b1c71023e264055cd0cd/b1.bin",
         "type": 302
       },
       {
@@ -116,6 +127,56 @@
       {
         "source": "/models/otter-4-9/b1.bin",
         "destination": "https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/otter-4-9/80237a9dc6d0ba3565f782f67ae9281b4e94ba6bbffd76a8414f0ee0fb47afb9/b1.bin",
+        "type": 302
+      },
+      {
+        "source": "/models/shape-2/b1.bin",
+        "destination": "https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/shape-2/3ac8e3e529b16d08df380f644e890383f84a95d410abe0dc337425de52712bf0/b1.bin",
+        "type": 302
+      },
+      {
+        "source": "/models/shape-1/b1.bin",
+        "destination": "https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/shape-1/9352b419035bb07f648d18109b77f596fb00625d27258898703a76f4cf607948/b1.bin",
+        "type": 302
+      },
+      {
+        "source": "/models/multilingual-8-v1/b1.bin",
+        "destination": "https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/multilingual-8-v1/d8da3e3394cd7403be9373494efee725365a0e623970a48902290828d652881b/b1.bin",
+        "type": 302
+      },
+      {
+        "source": "/models/aspectus-2/b1.bin",
+        "destination": "https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/aspectus-2/5e5e2b7e698213d15737167eba95d4f4b8916753fd87d6b81ed9d7432527b735/b1.bin",
+        "type": 302
+      },
+      {
+        "source": "/models/aspectus-vqa-1/b1.bin",
+        "destination": "https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/aspectus-vqa-1/73832bc39bf5854af753be2025ea181fa48dc87786c164ebd904e0d0bbc06fea/b1.bin",
+        "type": 302
+      },
+      {
+        "source": "/models/cide-qwen-v1/onnx/model_q4f16.onnx_data",
+        "destination": "https://kani-models.chatgpt-ai-5-2o2.workers.dev/assets/cide-qwen-v1/231b84908901ac3c2f481532ce7a549f52858fdabdd6805701cd87fed8bf1b37/model_q4f16.onnx_data",
+        "type": 302
+      },
+      {
+        "source": "/models/onnxruntime-web-1.31.0-dev.20260914/ort-wasm-simd-threaded.asyncify.wasm",
+        "destination": "https://kani-models.chatgpt-ai-5-2o2.workers.dev/assets/ort-webgpu-1-31-dev/49871f5a4409519797e127440868a6d1923339d9185907f301a5b2a1d90af082/ort-wasm-simd-threaded.asyncify.wasm",
+        "type": 302
+      },
+      {
+        "source": "/models/pixels-v3/denoiser.data",
+        "destination": "https://kani-models.chatgpt-ai-5-2o2.workers.dev/assets/pixels-v3/02209ae8fb8859233597598db56ae9ac8db682ff773fb69d70aa99162ca5c4f2/denoiser.data",
+        "type": 302
+      },
+      {
+        "source": "/models/pixels-v4/denoiser.data",
+        "destination": "https://kani-models.chatgpt-ai-5-2o2.workers.dev/assets/pixels-v4/70d431436bf41c36aa890ab822022d4f41e78b224d423673a52763b4e7f418be/denoiser.data",
+        "type": 302
+      },
+      {
+        "source": "/models/pixels-sr-1/sr1.data",
+        "destination": "https://kani-models.chatgpt-ai-5-2o2.workers.dev/assets/pixels-sr-1/e2d19fa1781f32de59848ae897753caac1566923fa609432bce95b9acd5db3f5/sr1.data",
         "type": 302
       }
     ]

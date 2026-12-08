@@ -1,12 +1,14 @@
 // Runs the voice models off the main thread: Whisper (listen) and Kokoro (speak), with ONNX Runtime's WebAssembly backend.
 import * as ort from 'onnxruntime-web/wasm';
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
+// The build uses ONNX Runtime's external-wasm variant (vite.config.ts), so its loader script is served beside the wasm.
+import mjsUrl from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
 import { parseDictionary } from '../../site/voice/pronounce.js';
 import { Kokoro, kokoroChunks } from '../../site/voice/kokoro.js';
 import { Whisper } from '../../site/voice/whisper.js';
 import { LISTEN_FILES, SPEAK_FILES, totalSize, voiceFile } from '../../site/voice/models.js';
 
-ort.env.wasm.wasmPaths = { wasm: new URL(wasmUrl, self.location.href).href };
+ort.env.wasm.wasmPaths = { wasm: new URL(wasmUrl, self.location.href).href, mjs: new URL(mjsUrl, self.location.href).href };
 ort.env.wasm.numThreads = 1;
 
 type Part = 'listen' | 'speak';

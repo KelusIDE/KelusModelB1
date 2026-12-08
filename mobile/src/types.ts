@@ -2,6 +2,9 @@ export interface Message {
   id: string; role: 'user' | 'assistant'; content: string;
   status?: 'complete' | 'stopped' | 'failed'; source?: string;
   saved?: string;
+  image?: string;
+  // A picture Kani Pixels drew for this reply (image is its blob URL for this session only).
+  drawn?: { seed: number; width: number; height: number };
   // This message in English, when it was typed or answered in another language. The model only reads English.
   english?: string;
 }

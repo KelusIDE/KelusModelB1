@@ -12,6 +12,7 @@ export type BlurTextStaggerFrom = 'start' | 'center' | 'end' | 'random';
 export type BlurTextTrigger = 'view' | 'load' | 'hover' | 'click';
 
 type BlurTextProps = {
+  as?: 'p' | 'span';
   text?: string;
   delay?: number;
   className?: string;
@@ -228,6 +229,7 @@ const startPhase = (trigger: BlurTextTrigger): Phase =>
   trigger === 'load' ? 'in' : trigger === 'hover' || trigger === 'click' ? 'rest' : 'from';
 
 const BlurText = ({
+  as: Tag = 'p',
   text = '',
   delay = 200,
   className = '',
@@ -251,7 +253,7 @@ const BlurText = ({
   fromColor,
   focusOnHover = false
 }: BlurTextProps) => {
-  const ref = useRef<HTMLParagraphElement>(null);
+  const ref = useRef<HTMLElement>(null);
   const [phase, setPhase] = useState<Phase>(() => startPhase(trigger));
   const firstPhase = useRef(phase).current;
   const [focusWord, setFocusWord] = useState(-1);
@@ -427,8 +429,8 @@ const BlurText = ({
 
   return (
     <MotionConfig reducedMotion="user">
-      <p
-        ref={ref}
+      <Tag
+        ref={ref as never}
         className={className}
         style={{ display: 'flex', flexWrap: 'wrap', color, cursor: trigger === 'click' ? 'pointer' : undefined }}
         onPointerEnter={trigger === 'hover' ? handleEnter : undefined}
@@ -445,7 +447,7 @@ const BlurText = ({
             {indices.map(renderPiece)}
           </span>
         ))}
-      </p>
+      </Tag>
     </MotionConfig>
   );
 };

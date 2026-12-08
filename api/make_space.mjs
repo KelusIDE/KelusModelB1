@@ -3,6 +3,7 @@
 
 
 
+import { constants } from 'node:fs';
 import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,13 +14,15 @@ const out = process.argv[2];
 if (!out) { console.error('Usage: node api/make_space.mjs OUT'); process.exit(1); }
 
 const MODELS = JSON.parse(await readFile(path.join(ROOT, 'api/models.json'), 'utf8'));
-const copy = async file => { await mkdir(path.dirname(path.join(out, file)), { recursive: true }); await copyFile(path.join(ROOT, file), path.join(out, file)); };
+const copy = async file => { await mkdir(path.dirname(path.join(out, file)), { recursive: true }); await copyFile(path.join(ROOT, file), path.join(out, file), constants.COPYFILE_FICLONE); };
 for (const file of ['api/models.json', 'api/backend/server.mjs', 'api/backend/reply.mjs', ...ENGINE.map(f => 'site/' + f)]) await copy(file);
 let bytes = 0;
 for (const model of MODELS) {
   for (const file of ['b1.json', 'b1.bin']) await copy(`site/${model.directory}/${file}`);
   bytes += (await stat(path.join(ROOT, 'site', model.directory, 'b1.bin'))).size;
 }
+// The engine files are ES modules with .js names; saying so saves Node a second parse.
+await writeFile(path.join(out, 'package.json'), JSON.stringify({ private: true, type: 'module' }) + '\n');
 await writeFile(path.join(out, 'Dockerfile'), `FROM node:22-slim
 WORKDIR /app
 COPY --chown=node . .

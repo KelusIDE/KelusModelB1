@@ -5,6 +5,6 @@ set -eu
 cd "${0:A:h}/.."
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-rsync -a --exclude='.*' --exclude='*.ipa' --exclude='developers/' --exclude='b1.bin' \
+rsync -a --exclude='.*' --exclude='*.ipa' --exclude='b1.bin' --exclude='denoiser.data' --exclude='sr1.data' \
   --exclude='models/otter-4-8/' --exclude='models/otter-4-9/' --exclude='models/otter-4-11/' site/ "$stage/"
 wrangler pages deploy "$stage" --project-name kelus-b1 --branch main --commit-dirty=true

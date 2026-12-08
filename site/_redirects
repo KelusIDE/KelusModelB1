@@ -1,4 +1,7 @@
 # Checksum-pinned model exports hosted in GitHub Releases.
+/train /index.html 200
+/images /index.html 200
+/images/ /index.html 200
 /model/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/seal-3/0044d71d7b4ad8a536d172c368a8d99539ccb59d2b6c5de72b24f38f73e72cc2/b1.bin 302
 /models/big-v2/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/big-v2/98bbf28ddc1577419b28209675c16a2e1f362c0a2dba930e26ace62b0f499985/b1.bin 302
 /models/cide-2/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/cide-2/5e436cbd009c2fc028a1b570e40c23aaae74e599b1aa03a551917fe90fe2e0b3/b1.bin 302
@@ -6,9 +9,21 @@
 /models/cide-4-1/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/cide-4-1/d99e30ab3260d6b6a55a5d2b443de462748902d08bfe8c29d375990dc7a6f4de/b1.bin 302
 /models/cide-4-2/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/cide-4-2/1f4960aae6154d6dce8e48b1debcb13ae5338e837e558fb47c82ebaf58b45d92/b1.bin 302
 /models/cide-4-3/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/cide-4-3/26fcbf115a29398d64b534062dec5f31fd1e1aaae0a0a9127b2200523928d79b/b1.bin 302
+/models/cide-5-1/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/cide-5-1/75c5b4212832ae4d605737babea95f1806132f4aa8b2e6bdf405ecb955b2b289/b1.bin 302
 /models/cide-4-5/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/cide-4-5/7e3082c77f82881f76955605217caaaee4cdd951073e573b6e678dc1764b1b51/b1.bin 302
 /models/otter-4-11/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/otter-4-11/2e79f58bc0f9007ffe57e8052e5ae84f83693741e896ad10494e78ec98369c08/b1.bin 302
+/models/otter-4-13/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/otter-4-13/53a2f1696e03d2b8710db4c2e521ac2eec96df704194b1c71023e264055cd0cd/b1.bin 302
 /models/otter-4-12/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/otter-4-12/ba2554b41c8504f8a58c5af46b9d1631d53a2e15f41b15a32ed2e167b0283dd9/b1.bin 302
 /models/otter-4-3/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/otter-4-3/0e73cd82c008538789abb773bb8ec3bb16986c70a6527257ca2a3d250fd65169/b1.bin 302
 /models/otter-4-8/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/otter-4-8/91308500717ada57e8c8aff1a1d258491e5ef03e02951d102e5675ce7e454d8d/b1.bin 302
 /models/otter-4-9/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/otter-4-9/80237a9dc6d0ba3565f782f67ae9281b4e94ba6bbffd76a8414f0ee0fb47afb9/b1.bin 302
+/models/shape-2/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/shape-2/3ac8e3e529b16d08df380f644e890383f84a95d410abe0dc337425de52712bf0/b1.bin 302
+/models/shape-1/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/shape-1/9352b419035bb07f648d18109b77f596fb00625d27258898703a76f4cf607948/b1.bin 302
+/models/multilingual-8-v1/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/multilingual-8-v1/d8da3e3394cd7403be9373494efee725365a0e623970a48902290828d652881b/b1.bin 302
+/models/aspectus-2/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/aspectus-2/5e5e2b7e698213d15737167eba95d4f4b8916753fd87d6b81ed9d7432527b735/b1.bin 302
+/models/aspectus-vqa-1/b1.bin https://kani-models.chatgpt-ai-5-2o2.workers.dev/v1/aspectus-vqa-1/73832bc39bf5854af753be2025ea181fa48dc87786c164ebd904e0d0bbc06fea/b1.bin 302
+/models/cide-qwen-v1/onnx/model_q4f16.onnx_data https://kani-models.chatgpt-ai-5-2o2.workers.dev/assets/cide-qwen-v1/231b84908901ac3c2f481532ce7a549f52858fdabdd6805701cd87fed8bf1b37/model_q4f16.onnx_data 302
+/models/onnxruntime-web-1.31.0-dev.20260914/ort-wasm-simd-threaded.asyncify.wasm https://kani-models.chatgpt-ai-5-2o2.workers.dev/assets/ort-webgpu-1-31-dev/49871f5a4409519797e127440868a6d1923339d9185907f301a5b2a1d90af082/ort-wasm-simd-threaded.asyncify.wasm 302
+/models/pixels-v3/denoiser.data https://kani-models.chatgpt-ai-5-2o2.workers.dev/assets/pixels-v3/02209ae8fb8859233597598db56ae9ac8db682ff773fb69d70aa99162ca5c4f2/denoiser.data 302
+/models/pixels-v4/denoiser.data https://kani-models.chatgpt-ai-5-2o2.workers.dev/assets/pixels-v4/70d431436bf41c36aa890ab822022d4f41e78b224d423673a52763b4e7f418be/denoiser.data 302
+/models/pixels-sr-1/sr1.data https://kani-models.chatgpt-ai-5-2o2.workers.dev/assets/pixels-sr-1/e2d19fa1781f32de59848ae897753caac1566923fa609432bce95b9acd5db3f5/sr1.data 302

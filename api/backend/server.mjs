@@ -118,17 +118,22 @@ export class Stopper {
 }
 
 
-function queue() {
-  let tail = Promise.resolve(), waiting = 0;
-  return async () => {
-    if (waiting >= LIMITS.waiting) throw new ApiError(503, 'Kani is busy with other requests. Try again in a few seconds.', 'server_busy');
-    waiting++;
-    let release;
-    const turn = new Promise(resolve => { release = resolve; });
-    const before = tail;
-    tail = before.then(() => turn);
-    await before;
-    waiting--;
+// One reply at a time. Waiting requests start in order, except that Kani Plus requests (the gateway sends
+// "X-Kani-Priority: 1", trusted because only the gateway has BACKEND_SECRET) go ahead of free ones that are waiting.
+export function queue() {
+  let busy = false;
+  const waiting = [];
+  const next = () => {
+    const first = waiting.findIndex(entry => entry.priority);
+    const [entry] = waiting.splice(first >= 0 ? first : 0, 1);
+    if (entry) entry.start(); else busy = false;
+  };
+  return async (priority = false) => {
+    if (busy && waiting.length >= LIMITS.waiting + (priority ? 4 : 0)) throw new ApiError(503, 'Kani is busy with other requests. Try again in a few seconds.', 'server_busy');
+    let released = false;
+    const release = () => { if (!released) { released = true; next(); } };
+    if (!busy) { busy = true; return release; }
+    await new Promise(resolve => waiting.push({ priority, start: resolve }));
     return release;
   };
 }
@@ -170,7 +175,7 @@ export function createServer({ secret, root = path.join(HERE, '../../site'), fet
     const id = 'chatcmpl-' + crypto.randomUUID().replaceAll('-', ''), created = Math.floor(Date.now() / 1000);
     let closed = false;
     response.on('close', () => { closed = true; });
-    const release = await acquire();
+    const release = await acquire(request.headers['x-kani-priority'] === '1');
     const started = Date.now();
     try {
       const sampling = { ...options.sampling, random: options.seed === undefined ? Math.random : seeded(options.seed) };
@@ -227,9 +232,9 @@ export function createServer({ secret, root = path.join(HERE, '../../site'), fet
     const url = new URL(request.url, 'http://backend');
     try {
       if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
-        send(response, 200, { name: 'Kani API backend', models: MODELS.map(m => m.id), docs: 'https://kelus-b1.pages.dev/developers/' });
+        send(response, 200, { name: 'Kani API backend', models: MODELS.map(m => m.id), docs: 'https://kani.kelus.org/developers/' });
       } else if (!authorized(request)) {
-        throw new ApiError(401, 'This backend only answers the Kani API gateway. Use https://kani-api.chatgpt-ai-5-2o2.workers.dev with an hpk- key.', 'unauthorized');
+        throw new ApiError(401, 'This backend only answers the Kani API gateway. Use https://api.kelus.org with an hpk- key.', 'unauthorized');
       } else if (request.method === 'GET' && url.pathname === '/v1/models') {
         send(response, 200, { object: 'list', data: MODELS.map(m => ({ id: m.id, object: 'model', owned_by: 'kelus-corp', name: m.name, about: m.about })) });
       } else if (request.method === 'POST' && url.pathname === '/v1/chat/completions') {
@@ -256,12 +261,15 @@ function send(response, status, payload) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const secret = process.env.KANI_BACKEND_SECRET;
+  // KANI_BACKEND_SECRET_FILE keeps the secret out of the process environment (a launchd service on a Mac reads it from ~/.config/kani).
+  const file = process.env.KANI_BACKEND_SECRET_FILE;
+  const secret = process.env.KANI_BACKEND_SECRET || (file && (await readFile(file, 'utf8')).trim());
   if (!secret && !process.argv.includes('--no-auth')) {
-    console.error('Set KANI_BACKEND_SECRET (the gateway sends it), or pass --no-auth for local testing.');
+    console.error('Set KANI_BACKEND_SECRET or KANI_BACKEND_SECRET_FILE (the gateway sends it), or pass --no-auth for local testing.');
     process.exit(1);
   }
   const server = createServer({ secret: secret || null });
-  const port = Number(process.env.PORT) || 7860;
-  server.listen(port, () => console.log(`Kani API backend on http://localhost:${port}${secret ? '' : ' (no auth: local testing only)'}`));
+  // HOST=127.0.0.1 when a tunnel on the same machine is the only way in; a container needs the default, all interfaces.
+  const port = Number(process.env.PORT) || 7860, host = process.env.HOST || undefined;
+  server.listen(port, host, () => console.log(`Kani API backend on http://${host || 'localhost'}:${port}${secret ? '' : ' (no auth: local testing only)'}`));
 }

@@ -3,6 +3,9 @@ import { fileURLToPath } from 'node:url';
 import { Model } from '../site/b1.js';
 
 let cached;
+/** The Cide model if this process has loaded it, else undefined (for /usage token counts). */
+export const loadedCide = () => cached;
+
 export async function loadCide() {
   if (cached) return cached;
   try {

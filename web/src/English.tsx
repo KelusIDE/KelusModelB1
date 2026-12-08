@@ -1,5 +1,6 @@
 // English practice: Train mode checks what you type and gives tips; Speak mode listens (Whisper), checks your grammar
 // and pronunciation, and answers out loud (Kokoro). The grammar rules and sound tips are site/english.js's.
+import { MotionConfig, motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import './english.css';
 import { PRACTICE, readingFeedback, readingSummary } from '../../site/english.js';
@@ -68,12 +69,15 @@ export type Voice = ReturnType<typeof useVoice>;
 
 export function ModeSwitch({ mode, onChange, disabled }: { mode: Mode; onChange: (mode: Mode) => void; disabled: boolean }) {
   return (
-    <div className="mode-switch" role="radiogroup" aria-label="Mode">
+    <MotionConfig reducedMotion="user"><div className="mode-switch" role="radiogroup" aria-label="Mode">
       {MODES.map(m => (
         <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} title={m.title} disabled={disabled && mode !== m.id}
-          className={mode === m.id ? 'active' : undefined} onClick={() => onChange(m.id)}>{m.label}</button>
+          className={mode === m.id ? 'active' : undefined} onClick={() => onChange(m.id)}>
+          {mode === m.id && <motion.span layoutId="mode-pill" className="mode-pill" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+          <span className="relative">{m.label}</span>
+        </button>
       ))}
-    </div>
+    </div></MotionConfig>
   );
 }
 

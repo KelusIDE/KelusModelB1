@@ -1,0 +1,22 @@
+{
+  "name": "kelus-discord-bot",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "start": "node src/bot.mjs",
+    "link": "zsh scripts/bot.sh link",
+    "token": "zsh scripts/bot.sh token",
+    "register": "zsh scripts/bot.sh register",
+    "up": "zsh scripts/bot.sh up",
+    "down": "zsh scripts/bot.sh down",
+    "status": "zsh scripts/bot.sh status",
+    "logs": "zsh scripts/bot.sh logs"
+  },
+  "dependencies": {
+    "discord.js": "14.28.1"
+  }
+}

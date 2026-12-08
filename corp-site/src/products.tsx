@@ -107,6 +107,36 @@ export const PRODUCTS: Product[] = [
     note: "Android updates ask before installing. iOS requires signing or sideload re-signing.",
   },
   {
+    id: "desktop",
+    name: "Kani for desktop",
+    kind: "Mac and Windows",
+    group: "kani",
+    status: "available",
+    statusLabel: "v0.1.0",
+    icon: { src: KANI_ICON },
+    description:
+      "A native app for your computer, written in Rust. Chat with Kani Otter 4.13 or code with Cide 5.1, offline after one download, with your chats kept on your machine.",
+    chips: ["macOS 11+", "Windows 10 · 11", "Works offline"],
+    links: [
+      {
+        label: "Download for Mac",
+        href: "https://github.com/KelusIDE/KelusModelB1/releases/download/desktop-v0.1.0/Kani-macOS.zip",
+        style: "primary",
+      },
+      {
+        label: "Download for Windows",
+        href: "https://github.com/KelusIDE/KelusModelB1/releases/download/desktop-v0.1.0/Kani-Windows.zip",
+        style: "secondary",
+      },
+      {
+        label: "Release notes",
+        href: "https://github.com/KelusIDE/KelusModelB1/releases/tag/desktop-v0.1.0",
+        style: "text",
+      },
+    ],
+    note: "Not code-signed yet: on Mac, right-click the app and choose Open; on Windows, choose More info, then Run anyway.",
+  },
+  {
     id: "cli",
     name: "Kani CLI",
     kind: "Terminal",

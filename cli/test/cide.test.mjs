@@ -6,9 +6,9 @@ import { loadCide } from '../cide.mjs';
 const messages = [{ role: 'user', content: 'Fix the addition function.' }];
 test('the default expert loads the configured current coding release', async () => {
   const model = await loadCide();
-  assert.equal(model.manifest.name, 'Cide 4.5');
+  assert.equal(model.manifest.name, 'Cide 5.1');
   assert.equal(model.manifest.specialist, 'coding');
-  assert.equal(model.parameterCount, 205588480);
+  assert.equal(model.parameterCount, 306284544);
 });
 const expert = { config: { context: 96 }, tokenizer: { encode: text => [...text] },
   *generate(received) { assert.deepEqual(received, messages); yield 'CIDE'; } };

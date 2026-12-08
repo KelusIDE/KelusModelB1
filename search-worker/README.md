@@ -4,6 +4,7 @@ A Cloudflare Worker between Kani (the website kani.kelus.org and the Kani app) a
 
 - `/search`: the [LangSearch](https://langsearch.com) web search API. The browser sends only the search text;
   the Worker asks for five results and returns titles, links and up to 1,500 characters of text each.
+- `/weather`: [OpenWeather](https://openweathermap.org/api) current weather, 5-day / 3-hour forecast and city geocoding when `OPENWEATHER_API_KEY` is set. Takes `{"near": {"lat", "lng"}}` (rounded to 0.01°) or `{"where": "city"}`; returns current conditions, the next 24 hours and up to 6 days.
 - `/places`: [Mapbox Search Box](https://docs.mapbox.com/api/search/search-box/) when `MAPBOX_TOKEN` is set,
   else Google Places (Text Search) with `GOOGLE_MAPS_API_KEY`. Kani sends the words ("pizza places", "museums in
   Rome") and, for "near me" questions only, a location the app has already rounded to about a kilometre (the
@@ -24,6 +25,7 @@ cd search-worker
 npx wrangler login                          # once; approve in the browser
 npx wrangler secret put LANGSEARCH_API_KEY  # paste the key from langsearch.com/dashboard
 npx wrangler secret put MAPBOX_TOKEN        # places: a Mapbox access token (account.mapbox.com → Tokens)
+npx wrangler secret put OPENWEATHER_API_KEY # weather: an OpenWeather key (home.openweathermap.org/api_keys; free current + 5-day forecast)
 npx wrangler deploy                         # updates https://somewhat.<account>.workers.dev
 ```
 

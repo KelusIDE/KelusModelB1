@@ -1,0 +1,34 @@
+{
+  "en": {
+    "baseline_nll": 1.5886174793761758,
+    "candidate_nll": 1.3538656839325647
+  },
+  "ko": {
+    "baseline_nll": 2.052760654211974,
+    "candidate_nll": 1.5238598140140047
+  },
+  "ja": {
+    "baseline_nll": 1.8763361380985253,
+    "candidate_nll": 1.2456755928589414
+  },
+  "zh-Hans": {
+    "baseline_nll": 2.6646805344836957,
+    "candidate_nll": 1.7489071750327494
+  },
+  "es": {
+    "baseline_nll": 3.4244906454387634,
+    "candidate_nll": 2.296322993291534
+  },
+  "fr": {
+    "baseline_nll": 3.5517300994870498,
+    "candidate_nll": 2.346376791433758
+  },
+  "de": {
+    "baseline_nll": 3.5093430939603008,
+    "candidate_nll": 2.298087887470344
+  },
+  "pt": {
+    "baseline_nll": 3.7699264006246236,
+    "candidate_nll": 2.354846556564068
+  }
+}

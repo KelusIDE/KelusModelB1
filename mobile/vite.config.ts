@@ -21,4 +21,5 @@ export default defineConfig(({ command }) => ({
   server: { fs: { allow: ['..'] } },
   resolve: { dedupe: ['react', 'react-dom'] },
   worker: { format: 'iife' }, build: { target: 'es2022' },
+  define: { __PIXELS_APP__: 'true' },
 }));

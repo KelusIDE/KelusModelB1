@@ -5,6 +5,7 @@ checkpoints/
 training-runs/
 .DS_Store
 
+apis.txt
 
 data/foundation/
 data/foundation-copy/
@@ -78,9 +79,21 @@ node_modules
 mobile/ow
 TURN.txt
 /site/**/b1.bin
+/site/models/pixels-v3/denoiser.data
 /data/*.jsonl
 /data/cide-continuation-v4/
 /data/cide-contracts-v5/
 /data/cide-v8/
 /data/everyday-sources/
 /data/multilingual-v1/
+/data/multilingual-chat-sources/
+/data/kani-multilingual-8-v*/
+
+# local copies, big weights (hosted on Hugging Face), scratch
+/Kelus site ref/
+/site update/
+/:memory:.ses
+data/multilingual-base-s3/
+site/models/**/*.onnx
+site/models/**/*.data
+site/models/cide-qwen-v1/

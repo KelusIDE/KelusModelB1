@@ -1,0 +1,14 @@
+{
+  "name": "kelus-discord-verification",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:terminal": "python3 test/setup-terminal.py",
+    "dev": "wrangler dev --compatibility-date=2026-07-08",
+    "check": "wrangler deploy --dry-run",
+    "deploy": "wrangler deploy",
+    "setup": "node scripts/configure.mjs",
+    "register": "node scripts/register-command.mjs"
+  }
+}

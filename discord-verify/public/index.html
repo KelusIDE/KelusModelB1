@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101113">
+  <meta name="description" content="Verify your account to join the Kelus Discord community.">
+  <title>Verify your account · Kelus</title>
+  <link rel="icon" href="/kelus.png">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header><a class="brand" href="https://kelus.org" aria-label="Kelus home"><img src="/kelus.png" alt="" width="28" height="28">Kelus</a><a class="home-link" href="https://kelus.org">Back to home <span aria-hidden="true">↗</span></a></header>
+  <main>
+    <section class="verify-card" aria-labelledby="heading">
+      <div class="card-heading">
+        <span class="community-label"><span class="dot" aria-hidden="true"></span>DISCORD COMMUNITY</span>
+        <h1 id="heading">You’re almost in.</h1>
+        <p>Verify your account to join the Kelus Discord.</p>
+      </div>
+      <div class="progress" role="progressbar" aria-label="Verification progress" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0"><span id="progress-fill"></span></div>
+      <p id="setup-note" class="notice" role="status" hidden></p>
+      <div id="steps">
+        <section class="step active" id="account-step">
+          <div class="step-head"><span class="step-number" aria-hidden="true">1</span><div><h2>Sign in to Kelus</h2><p id="account-description">Use your existing Kelus account.</p></div><span id="account-state" class="step-state">Current</span></div>
+          <div class="step-body" id="login-panel">
+            <button id="google" class="button google" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-1.99 3.01v2.5h3.23c1.89-1.74 2.98-4.3 2.98-7.34ZM12 22c2.7 0 4.96-.9 6.61-2.43l-3.23-2.5c-.9.6-2.05.97-3.38.97-2.6 0-4.81-1.76-5.6-4.13H3.06v2.58A10 10 0 0 0 12 22ZM6.4 13.91a6 6 0 0 1 0-3.82V7.51H3.06a10 10 0 0 0 0 8.98l3.34-2.58ZM12 5.96c1.47 0 2.78.5 3.82 1.51l2.86-2.86A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.94 5.51l3.34 2.58C7.19 7.72 9.4 5.96 12 5.96Z"/></svg>Continue with Google</button>
+            <details class="email-login" id="email-login"><summary>Sign in with email <span aria-hidden="true">⌄</span></summary>
+              <form id="login-form"><label for="email">Email</label><input id="email" type="email" autocomplete="username" placeholder="you@example.com" maxlength="254" required><div class="password-label"><label for="password">Password</label><a href="https://kelus-b1.web.app" target="_blank" rel="noopener noreferrer">Forgot password?</a></div><input id="password" type="password" autocomplete="current-password" placeholder="Your password" maxlength="256" required><button class="button primary" id="sign-in" type="submit">Sign in <span aria-hidden="true">→</span></button></form>
+            </details>
+            <p class="create-account">No account? <a href="https://kelus-b1.web.app" target="_blank" rel="noopener noreferrer">Create one <span aria-hidden="true">↗</span></a></p>
+          </div>
+          <button class="text-button" id="sign-out" type="button" hidden>Switch account</button>
+        </section>
+        <section class="step locked" id="discord-step">
+          <div class="step-head"><span class="step-number" aria-hidden="true">2</span><div><h2>Connect Discord</h2><p id="discord-description">Confirm your Discord profile.</p></div><span id="discord-state" class="step-state lock-icon" aria-label="Locked">—</span></div>
+          <div class="step-body" id="discord-panel" hidden><button id="connect" class="button primary" type="button">Connect Discord <span aria-hidden="true">↗</span></button><p class="fine-print">Public profile only. No access to messages.</p></div>
+          <button id="disconnect" class="text-button" type="button" hidden>Switch Discord account</button>
+        </section>
+        <section class="step locked" id="human-step">
+          <div class="step-head"><span class="step-number" aria-hidden="true">3</span><div><h2>Verify & finish</h2><p id="human-description">Complete a quick human check.</p></div><span id="human-state" class="step-state lock-icon" aria-label="Locked">—</span></div>
+          <div class="step-body" id="human-panel" hidden><div id="human-widget"></div><button id="verify" class="button primary" type="button" disabled>Finish verification <span aria-hidden="true">→</span></button></div>
+        </section>
+      </div>
+      <section class="success" id="success" hidden aria-labelledby="success-title"><div class="success-ring"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="m11 20 6 6 13-13"/></svg></div><h2 id="success-title">Welcome to Kelus.</h2><p>You’re verified. Your member role is ready.</p><a id="back-discord" class="button primary" href="https://discord.com/channels/@me">Open Discord <span aria-hidden="true">↗</span></a></section>
+      <p id="message" class="message" role="status" aria-live="polite" hidden></p>
+      <div class="card-footer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5z"/></svg>Your accounts stay yours.</div>
+    </section>
+    <details class="privacy"><summary>What information is shared?</summary><p>We store your Kelus account ID and Discord user ID to link your membership and prevent duplicate verifications. Temporary sessions expire after 15 minutes. We don’t store your Discord password or access token, or request access to messages. Contact a server moderator to unlink your accounts.</p></details>
+  </main>
+  <footer>Kelus community <span aria-hidden="true">·</span> A place to build, share, and connect.</footer>
+  <noscript><p class="notice">Enable JavaScript to sign in and verify your membership.</p></noscript>
+</body>
+</html>

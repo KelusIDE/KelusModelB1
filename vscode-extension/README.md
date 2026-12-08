@@ -1,5 +1,9 @@
 # Kani for VS Code
 
+Version 0.19.0 makes **Cide 5.1** (306M parameters, built on the same pretrained base as Kani Otter 4.13) the coding
+specialist: websites wire up the features you ask for, plus big pages, Python, 19 languages, React and terminal commands.
+Kel programs that compile are still often wrong. Cide 4.5 stays in the build picker as `cide-4-5`.
+
 Version 0.17.0 makes **Cide 4.5** (206M parameters) the coding specialist: better Python than Cide 4.3, and it writes Kel
 (`.lus`), but Kel programs that compile are often logically wrong, so check them. It does one development task and one
 website worse than Cide 4.3 in our tests. Cide 4.3 stays in the build picker.
@@ -14,7 +18,7 @@ html" or "hello world html" now get a complete working page. Cide 4.1 stays in t
 Version 0.13.0 makes **Cide 4.1** (206M parameters) the coding specialist: it writes a numbered plan before big
 pages and builds them part by part. Cide 3 stays in the build picker.
 
-Version 0.16.0 makes **Kani Otter 4.12** (206M parameters, the website's default) the `latest` build.
+Version 0.18.0 makes **Kani Otter 4.13** (306M parameters, the website's default) the `latest` build; Otter 4.12 stays as `otter-4-12`.
 Otter 4.9 stays in the build picker.
 
 Version 0.11.0 makes **Cide 3** (206M parameters, replies up to 4,096 tokens) the coding specialist; Cide 2 stays in the
@@ -28,7 +32,7 @@ specialist** to the build picker when their trained checkpoints are installed.
 Kani learns to delegate code requests; the extension labels Cide's response.
 `/cide TASK` asks Cide directly. See [CIDE.md](../CIDE.md) for training and limits.
 
-Chat with Kani Otter 4.12, the language model from the
+Chat with Kani Otter 4.13, the language model from the
 [KelusModelB1](https://github.com/KelusIDE/KelusModelB1) project. It was trained
 from random weights and runs on your computer through the repository's own
 Python engine, with no API key or network connection.
@@ -53,7 +57,7 @@ Python engine, with no API key or network connection.
 
 ## Requirements
 
-- A checkout of KelusModelB1 with the chat checkpoint `checkpoints/kani-otter-4-12-release.npz`
+- A checkout of KelusModelB1 with the chat checkpoint `checkpoints/kani-otter-4-13-release.npz`
   (the model live on kani.kelus.org). Drawing uses `checkpoints/kani-painter-v4b.npz` when present.
 - Python 3.10+ with NumPy.
 
@@ -87,7 +91,7 @@ repository; keep that repository and this extension updated together.
 ## Kani build picker
 
 Use the **Kani build** dropdown beside the composer to switch between latest
-Kani Otter 4.12, Otter 4.11, Otter 4.9, Otter 4.8, Otter 4.2, Kani Seal 3, Kani B2 v3, and original B1 v3. Switching starts a fresh conversation
+Kani Otter 4.13, Otter 4.12, Otter 4.11, Otter 4.9, Otter 4.8, Otter 4.2, Kani Seal 3, Kani B2 v3, and original B1 v3. Switching starts a fresh conversation
 and changes the actual chat checkpoint. Selection persists in `kani.build`.
 
 Every build draws with Kani Painter. The `pixels` build adds Kani Pixels v2
@@ -101,6 +105,10 @@ required when using the configured Worker. Reload VS Code after updating shared 
 
 ## Credits
 
+Kani Otter 4.13 was pretrained from random weights on FineWeb-Edu by Hugging Face (https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) and SmolLM-Corpus by Hugging Face (https://huggingface.co/datasets/HuggingFaceTB/smollm-corpus), both under the Open Data Commons Attribution License (https://opendatacommons.org/licenses/by/1-0/), and on codeparrot/github-code-clean (https://huggingface.co/datasets/codeparrot/github-code-clean), whose files keep their original repositories' licenses. Its chat tuning used SmolTalk by Hugging Face (https://huggingface.co/datasets/HuggingFaceTB/smol-smoltalk) and OASST1 by OpenAssistant and its contributors (https://huggingface.co/datasets/OpenAssistant/oasst1), both licensed under Apache-2.0, plus Otter 4.12's data, including SODA (CC BY 4.0). The rows were filtered and reformatted for training.
+
 Kani Otter 4.12 was trained in part on SODA by Hyunwoo Kim et al. (2023), https://huggingface.co/datasets/allenai/soda, licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. The dialogues were filtered and reformatted for training.
 
 Cide 4.5 was trained in part on the StarCoder2 Self-Alignment Dataset by BigCode (https://huggingface.co/datasets/bigcode/self-oss-instruct-sc2-exec-filter-50k) and OpenCoder's algorithmic corpus (https://huggingface.co/datasets/OpenCoder-LLM/opc-annealing-corpus), both under the Open Data Commons Attribution License (https://opendatacommons.org/licenses/by/1-0/), and on Magicoder OSS-Instruct (https://huggingface.co/datasets/ise-uiuc/Magicoder-OSS-Instruct-75K, MIT) and Magicoder Evol-Instruct (https://huggingface.co/datasets/ise-uiuc/Magicoder-Evol-Instruct-110K, Apache-2.0). The rows were filtered and reformatted for training.
+
+Cide 5.1 starts from Kani Otter 4.13's pretrained base (credited above) and was trained on the same coding datasets as Cide 4.5. Its terminal commands were adapted from tldr-pages (https://github.com/tldr-pages/tldr, commit 7a4d3dfb0afb8b74cb1307ae5063363ef5a1641d) and Microsoft's PowerShell-Docs (https://github.com/MicrosoftDocs/PowerShell-Docs, commit ebaa235784a688ec72ab642186c4c17460fb438b), both under the Creative Commons Attribution 4.0 International license (https://creativecommons.org/licenses/by/4.0/); PowerShell-Docs code samples are under the MIT License. The pages were filtered, reformatted and in part rewritten for training.

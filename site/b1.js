@@ -239,6 +239,9 @@ export async function enableKernels({ fused = true } = {}) {
 
 export function disableKernels() { kernels = undefined; }
 
+/** The compiled WebAssembly kernel modules after enableKernels(), else null (site/aspectus.js shares them). */
+export function compiledKernels() { return kernels || null; }
+
 const BATCH = 8;
 
 export class Model {
@@ -509,6 +512,9 @@ export class Model {
 
     const said = repeats ? new Repeats() : null, show = text => said ? said.push(text) : text;
     const { tokens } = this.preparePrompt(messages, maxTokens);
+    // Running totals for this model: prompt tokens read and tokens generated (the CLI's /usage reads them).
+    const usage = this.usage ??= { input: 0, output: 0 };
+    usage.input += tokens.length;
     const decoder = new TextDecoder('utf-8'), cache = {};
     for (const token of prefix ? this.tokenizer.encode(prefix).slice(0, -1) : []) {
       if (tokens.length >= this.config.context - 1) break;
@@ -524,6 +530,7 @@ export class Model {
       if (token === EOS) break;
       tokens.push(token);
       generated.push(token);
+      usage.output++;
       counts.set(token, (counts.get(token) ?? 0) + 1);
       const text = show(decoder.decode(this.tokenizer.tokenBytes(token), { stream: true }));
       if (text) yield text;
@@ -712,7 +719,7 @@ export function prepareReply(model, messages, maxTokens = 240) {
 const WEIGHT_CACHE = 'kani-weights';
 const SHA_HEADER = 'x-weights-sha256';
 
-export async function loadWeights(base, manifest, fetcher = fetch) {
+export async function loadWeights(base, manifest, fetcher = fetch, { chunkBytes = 0 } = {}) {
   const sha = manifest.weights_sha256, key = base + 'b1.bin';
   const verified = async weights => {
     if (manifest.bytes && weights.byteLength !== manifest.bytes) throw new Error('The model download was incomplete. Try again.');
@@ -728,9 +735,40 @@ export async function loadWeights(base, manifest, fetcher = fetch) {
     const saved = cache && await cache.match(key);
     if (saved?.headers.get(SHA_HEADER) === sha) return await verified(await saved.arrayBuffer());
   } catch { try { await cache?.delete(key); } catch {} }
-  const response = await fetcher(key);
-  if (!response.ok) throw new Error('Could not load the model weights.');
-  const weights = await verified(await response.arrayBuffer());
+  let downloaded;
+  if (chunkBytes && Number.isSafeInteger(manifest.bytes) && manifest.bytes > chunkBytes) {
+    if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > 4 * 1024 * 1024) throw new Error('Invalid model download chunk size.');
+    const data = new Uint8Array(manifest.bytes);
+    let next = 0, failed = false;
+    const worker = async () => {
+      while (!failed && next < data.length) {
+        const start = next, end = Math.min(start + chunkBytes, data.length) - 1;
+        next = end + 1;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const response = await fetcher(key, { headers: { Range: `bytes=${start}-${end}` }, signal: AbortSignal.timeout(30000) });
+            if (response.status !== 206 || response.headers.get('Content-Range') !== `bytes ${start}-${end}/${data.length}`) {
+              await response.body?.cancel();
+              throw new Error('The picture model download returned an invalid range.');
+            }
+            const part = new Uint8Array(await response.arrayBuffer());
+            if (part.length !== end - start + 1) throw new Error('The picture model download was incomplete.');
+            data.set(part, start);
+            break;
+          } catch (error) {
+            if (attempt === 2) { failed = true; throw error; }
+          }
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(3, Math.ceil(data.length / chunkBytes)) }, worker));
+    downloaded = data.buffer;
+  } else {
+    const response = await fetcher(key);
+    if (!response.ok) throw new Error('Could not load the model weights.');
+    downloaded = await response.arrayBuffer();
+  }
+  const weights = await verified(downloaded);
   if (cache && (!manifest.bytes || weights.byteLength === manifest.bytes)) {
     try { await cache.put(key, new Response(weights, { headers: { 'Content-Type': 'application/octet-stream', [SHA_HEADER]: sha } })); } catch { /* full or blocked storage only costs a later download */ }
   }

@@ -1,0 +1,58 @@
+{
+  "name": "kelus-discord",
+  "account_id": "11805ac04feb48f5e4fca59da7eda47b",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-07",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "discord.kelus.org",
+      "custom_domain": true
+    }
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "vars": {
+    "APP_ORIGIN": "https://discord.kelus.org",
+    "TURNSTILE_HOSTNAMES": "discord.kelus.org",
+    "TURNSTILE_SITEKEY": "0x4AAAAAAF3Ld0nUNg4Amx0W",
+    "DISCORD_CLIENT_ID": "1568489573259153468",
+    "DISCORD_GUILD_ID": "1554631820560044164",
+    "DISCORD_ROLE_NAME": "__Member__",
+    "DISCORD_ROLE_ID": "1568478335229624453",
+    "DISCORD_PUBLIC_KEY": "8a6052c0172e6790ace01b7e3d76c641dd21d2f0f64273b7d95bc80dfce76bf8"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kelus-discord",
+      "database_id": "175ff350-d2d1-4c80-b199-84378faee2e0"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "LIMITER",
+      "namespace_id": "4301",
+      "simple": {
+        "limit": 20,
+        "period": 60
+      }
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false
+    }
+  },
+  "triggers": {
+    "crons": [
+      "17 * * * *"
+    ]
+  }
+}

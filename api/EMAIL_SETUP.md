@@ -1,14 +1,16 @@
-# Brevo account email draft
+# Kelus account email
 
-Status: incomplete, disabled, and not deployed. The website still uses its existing Firebase account flow.
+The gateway (`gateway/src/email.js`) sends Kelus's own emails through Resend from `noreply@kelus.org`:
 
-Resend rejected `kani.qd.je` as a free public domain in its Add domain screen. Do not enable email sending or add more DNS records to try to overcome that provider policy. The API key alone cannot enable sending from this domain.
+- `POST /v1/auth/email/code`: signed in; emails a 6-digit code to the address on the sign-in token, never one from the request.
+- `POST /v1/auth/email/code/check`: signed in; checks the code and marks the Firebase account verified. A code works for 10 minutes and 5 tries, and only its keyed hash is stored.
+- `POST /v1/auth/email/reset`: emails a password reset link, and answers the same whether or not the account exists.
 
-The draft gateway module in `gateway/src/email.js` now prepares Firebase-generated verification and password-reset links for delivery through Brevo. It still needs dedicated route tests, frontend account/action-link handling, and an accepted, verified sender before activation. Registering a domain alone does not configure an inbox or activate sending.
+Limits per day: 8 per account or email (one a minute), 20 per IP address, 80 overall.
 
-Required secrets, kept outside source control:
+Secrets, set with `wrangler secret put` and never kept in source, chat or logs:
 
-- `BREVO_API_KEY`: Brevo API credential, not the SMTP key.
-- `FIREBASE_SERVICE_ACCOUNT`: JSON credential for the `kelus-ide` project with the `firebaseauth.users.sendEmail` permission. This generates Firebase account-action links; the client API key is not sufficient.
+- `RESEND_API_KEY`: a Sending access key for `kelus.org`.
+- `FIREBASE_SERVICE_ACCOUNT`: JSON key of a service account limited to the Firebase Authentication Admin role.
 
-`EMAIL_ENABLED` remains `false`. No live email has been sent. Do not enable it until the sender configuration, API integration tests, and browser action-link flow have passed. Set `EMAIL_FROM_ADDRESS` to the sender approved by Brevo and `EMAIL_FROM_NAME` to its display name before activation. Never paste API keys, private keys, or reset links into chat, logs, or source files.
+Until both exist these routes answer 503, and the site says verification is unavailable. Tests: `node --test` in `api/`.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Builds what the installer downloads: the CLI, the site modules it imports, and each model's manifest. Weights stay out;
-// model-host/download.mjs fetches them. Writes dist/kani-cli-VERSION.tar.gz and dist/install.sh with the sum pinned.
+// model-host/download.mjs fetches them. Writes dist/kani-cli-VERSION.tar.gz, dist/install.sh and dist/install.ps1 (Windows) with the sum pinned.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
@@ -48,13 +48,15 @@ export async function pack(out = path.join(HERE, 'dist')) {
     execFileSync('tar', ['--no-xattrs', '--no-mac-metadata', '--format', 'ustar', '-czf', archive, '-C', stage, '.'].filter(arg => process.platform === 'darwin' || !arg.startsWith('--no-')),
       { env: { ...process.env, COPYFILE_DISABLE: '1' } });
     const sha256 = createHash('sha256').update(await readFile(archive)).digest('hex');
-    const script = (await readFile(path.join(HERE, 'install.sh'), 'utf8')).replaceAll('@VERSION@', version).replaceAll('@SHA256@', sha256);
-    await writeFile(path.join(out, 'install.sh'), script);
-    return { archive, script: path.join(out, 'install.sh'), sha256, version, files: files.length + 2 };
+    for (const name of ['install.sh', 'install.ps1']) {
+      const script = (await readFile(path.join(HERE, name), 'utf8')).replaceAll('@VERSION@', version).replaceAll('@SHA256@', sha256);
+      await writeFile(path.join(out, name), script);
+    }
+    return { archive, script: path.join(out, 'install.sh'), windows: path.join(out, 'install.ps1'), sha256, version, files: files.length + 2 };
   } finally { await rm(stage, { recursive: true, force: true }); }
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const made = await pack(process.argv[2] && path.resolve(process.argv[2]));
-  console.log(`${made.archive}\n${made.script}\nSHA-256 ${made.sha256}`);
+  console.log(`${made.archive}\n${made.script}\n${made.windows}\nSHA-256 ${made.sha256}`);
 }

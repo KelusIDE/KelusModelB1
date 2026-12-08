@@ -38,3 +38,13 @@ test('updating one conversation does not duplicate it; retention is bounded', ()
   assert.equal(updateHistory(history, chat(100)).length, MAX_CHATS);
   assert.deepEqual(updateHistory(history, { ...chat(100), messages: [] }), history);
 });
+
+
+test('direct multilingual context preserves original messages when opening translated history', () => {
+  const messages = [
+    { id: 'u', role: 'user', content: 'Hola', english: 'Hello' },
+    { id: 'a', role: 'assistant', content: 'Buenos días', english: 'Good morning', status: 'complete', source: 'model' },
+  ];
+  assert.deepEqual(completedContext(messages, { original: true }).map(m => m.content), ['Hola', 'Buenos días']);
+  assert.deepEqual(completedContext(messages).map(m => m.content), ['Hello', 'Good morning']);
+});

@@ -5,3 +5,7 @@
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+/hyprwin.ps1
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300
