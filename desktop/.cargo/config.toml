@@ -1,0 +1,4 @@
+# Windows builds from macOS or Linux: `brew install mingw-w64` (or the distro's mingw-w64), then
+# `rustup target add x86_64-pc-windows-gnu` and `cargo build --release --target x86_64-pc-windows-gnu`.
+[target.x86_64-pc-windows-gnu]
+linker = "x86_64-w64-mingw32-gcc"
