@@ -41,9 +41,12 @@
 
 Kani started as **Kelus Model B1**. Today this repository contains the Kani
 Otter chat models, the Cide coding specialist, training and evaluation tools,
-and the clients that run them. The text-model weights come from our own
-training, starting from random initialization rather than another model's
-pretrained weights.
+and the clients that run them. The released text-model weights come from our
+own training, starting from random initialization rather than another model's
+pretrained weights. The exceptions are unreleased Cide experiments that
+fine-tune Qwen models (Apache-2.0): [Cide Shell](kaggle/cide_shell) on
+Qwen3-4B-Instruct-2507 and [`kaggle/cide_qwen`](kaggle/cide_qwen) on
+Qwen2.5-Coder-1.5B. They are labeled as fine-tunes wherever they appear.
 
 The original CPU implementation uses **NumPy** and our own automatic
 differentiation, optimizer, byte-pair tokenizer, and transformer. The newer
@@ -76,7 +79,13 @@ The API has a separate release configuration: `kani-otter-4.12`, `cide-4.5`, `ka
 
 Also published: [Kani Multilingual 8](site/models/multilingual-8-v1/MODEL_CARD.md) (eight-language pilot), Kani Pixels v4 and the 1080p upscalers (pictures), and Kani Shape 1 and 2 (3D). All weights are on Hugging Face at [KelusInc/kani-models](https://huggingface.co/KelusInc/kani-models) under Apache-2.0.
 
-In training: **Kani 2B**, Otter 4.13 grown to 2.02 billion parameters on a Kaggle TPU ([kaggle/kani_2b](kaggle/kani_2b)). It has read 11.76B of its planned 30B tokens; a preview snapshot is on Hugging Face at [kani-2b-preview](https://huggingface.co/KelusInc/kani-models/tree/main/kani-2b-preview).
+In training (not released):
+
+- **Kani 2B**: Otter 4.13 grown to 2.02 billion parameters on a Kaggle TPU ([kaggle/kani_2b](kaggle/kani_2b)). It has read 11.76B of its planned 30B tokens; a preview snapshot is on Hugging Face at [kani-2b-preview](https://huggingface.co/KelusInc/kani-models/tree/main/kani-2b-preview). LoRA chat tuning and a terminal chat are in [CHAT_TRAINING.md](kaggle/kani_2b/CHAT_TRAINING.md).
+- **Kani Video Bora**: our own 82M-parameter video diffusion model, from random weights. It makes 16 frames at 64×64 (two seconds at 8 fps) in 12 motion categories and trains on Kaggle T4s from [Ami1ne/Bora](https://huggingface.co/datasets/Ami1ne/Bora) stock clips ([kaggle/video](kaggle/video)). Held-out test loss fell from 0.148 after 6,000 steps to 0.084 after 31,627. Scenes now hold together over time, but frames are still speckled and the categories look alike.
+- **Bora Upscale**: a 25M-parameter video upscaler (64 → 256 px, all 16 frames at once) trained from random weights on real Bora clips. It replaces the picture upscaler that painted brush-stroke texture onto video frames.
+- **Cide Shell**: a Linux terminal assistant, a LoRA fine-tune of Qwen3-4B-Instruct-2507 on tldr-pages and verified terminal tasks ([kaggle/cide_shell](kaggle/cide_shell)). Its 135-task test runs each generated command in a sandbox on Kaggle; the untuned base scores 97/135.
+- **Aspectus Computer v1**: predicts the next click, drag or typed text from a screenshot and an instruction, built on our Aspectus 2 picture-description model ([kaggle/gui](kaggle/gui)).
 
 **Build on Kani:** add your own data, continue a model with the notebooks in [kaggle/](kaggle), test it with `python3 -m kelus.standard_eval`, and share it back on Hugging Face. Cide was made this way, from Otter 4.13's base.
 
@@ -89,6 +98,7 @@ In training: **Kani 2B**, Otter 4.13 grown to 2.02 billion parameters on a Kaggl
 | VS Code extension | [`vscode-extension/`](vscode-extension/) | Local streaming chat, model selection, and Copy / Insert actions for code. |
 | Android and iOS | [`mobile/`](mobile/) | React + Capacitor clients, CocoaPods iOS project, and a GitHub-backed Android update channel. |
 | Text models and training | [`kelus/`](kelus/), [`data/`](data/) | CPU and Mac GPU training, tokenizer tools, dataset generators, checkpoints, and evaluation code. |
+| Cloud training kits | [`kaggle/`](kaggle/) | Kernel builders, tests, and notes for Kaggle GPU/TPU runs: Kani 2B, Bora video, Pixels pictures, Cide, Cide Shell, Aspectus, and more. |
 | Model distribution | [`model-host/`](model-host/) | GitHub Release exports, pinned checksums, local download helper, and browser download Worker. |
 | Developer API | [`api/`](api/) | API-key gateway and a separately hosted model backend. |
 | Search service | [`search-worker/`](search-worker/) | Optional search and places requests; provider keys stay on the backend. |
@@ -219,11 +229,16 @@ export, not a resumable training checkpoint.
 | Prepare cloud training and resume runs | [Cloud training](CLOUD_TRAINING.md), [`kaggle/`](kaggle/), [`notebooks/`](notebooks/) |
 | Improve instruction following and paragraph writing | [Local chat training](LOCAL_CHAT_TRAINING.md), [Topic training](TOPIC_TRAINING.md) |
 | Work on the coding specialist | [Cide](CIDE.md) |
-| Generate experimental 64×64 anime portraits | [Kani Images](https://kani.kelus.org/images/) · [Pixel model](PIXEL_MODEL.md) |
+| Fine-tune and sandbox-test the terminal model | [Cide Shell](kaggle/cide_shell/README.md) |
+| Chat-tune Kani 2B | [Kani 2B chat training](kaggle/kani_2b/CHAT_TRAINING.md) |
+| Train the video model and its video upscaler | [Kani Video Bora](kaggle/video/README.md) |
+| Train the screenshot action model | [Aspectus Computer](kaggle/gui/README.md) |
+| Generate 64×64 pictures and upscale them to 1080p | [Kani Images](https://kani.kelus.org/images/) · [Pixel model](PIXEL_MODEL.md) |
 | Understand the older release watcher | [Auto-deploy](AUTO_DEPLOY.md) |
 
 These are separate experiments with their own prerequisites and checkpoints.
-This README does not report a live training job or start one.
+Training notes in this README are snapshots and can lag behind live runs; each
+kit's README has the details.
 
 ## Evaluations and limitations
 
@@ -280,6 +295,13 @@ Cide 5.1 and Cide 4.5 training includes **StarCoder2 Self-Alignment**, **OpenCod
 and **Magicoder** corpora under their respective licenses; Cide 5.1 also
 learned terminal commands from **tldr-pages** and **PowerShell-Docs** (CC BY 4.0). The notices retain
 source attribution and the details of filtering and reformatting.
+
+Unreleased experiments: **Kani Video Bora** and **Bora Upscale** learn from
+**Ami1ne/Bora** clips (Pexels, Pixabay and NASA footage; each clip's license and
+source URL stay in the data index). **Cide Shell** is built on
+**Qwen3-4B-Instruct-2507** by the Qwen team (Apache-2.0) and learns from
+**tldr-pages** (CC BY 4.0). **Aspectus Computer** uses **AgentNet / OpenCUA**
+screenshots (MIT) and keeps **ScreenSpot-v2** (Apache-2.0) for evaluation only.
 
 The website's 3D feature includes **Manifold** (Apache-2.0), **three.js**,
 **react-three-fiber**, **drei** and a component adapted from **Lightswind UI** (MIT).

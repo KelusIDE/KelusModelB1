@@ -33,6 +33,30 @@ kaggle kernels push -p kaggle/video/chain_kernel --accelerator NvidiaTeslaT4
 
 Later sessions chain the same way without `--new-data`, attaching the previous run and `kani-video-bora-data-v2`. A kernel's slug comes from its title, so the builder keeps them in step (the continuation pushed as `kani-video-bora-continue-v1`, not `-resume-v1`). `training-runs/video-bora-v1/chain.sh` waits for both parents, pushes the grow run once and downloads only small results.
 
+Results so far (EMA weights chosen by validation loss; test clips never choose weights):
+
+| Run | Steps | Validation loss | Test loss | Test loss, wrong category |
+| :--- | ---: | ---: | ---: | ---: |
+| `kani-video-bora-v1` | 6,000 | 0.1220 | 0.1483 | 0.1514 |
+| `kani-video-bora-continue-v1` | 18,000 | 0.0893 | 0.0999 | 0.0988 |
+| `kani-video-bora-grow-v1` (data-v2, 12,814 training clips) | 31,627 | 0.0780 | 0.0842 | 0.0854 |
+
+grow-v1 picked float16, two videos per GPU and no recomputation (0.68 s per step per GPU) and skipped 5 overflowing steps. Its samples hold a steady scene layout over the two seconds, but the 64px frames carry fine speckle and the categories look alike: the wrong-label test loss is barely worse. In a one-seed sweep, `sample.py --guidance 3` gave slightly less speckle and flicker than the default 2; more steps, guidance limited to middle noise levels and stochastic sampling did not help. `kani-video-bora-grow-v2` continues on the same data at learning rate 0.00005.
+
+## Bora Upscale: 64 → 256 video upscaler
+
+Enlarging Bora frames one at a time with the Pixels picture upscalers, which learned from still photos, turns the base model's speckle into brush-stroke texture. `upscale_train.py` trains a separate 25,316,355-parameter video upscaler from random weights. An EDM U-Net sees the noisy 256px clip beside the bicubic-enlarged 64px clip, with 2D convolutions inside each frame and 1D convolutions plus attention across frames, so added detail stays consistent from frame to frame. It learns from real Bora 256px clips shrunk to 64px with a box average (within about 2/255 of the ffmpeg area scaler used for the base data). Noise of a known level is added to the 64px input while training (0 to 0.3) and at use (0.1), so the model reads speckle as noise rather than detail.
+
+Data: up to 250 clips per category from training assets only (`data.split_for`), at most two per source asset, and 48 validation clips; test assets are never loaded. Training uses random 8-frame 128×128 crops. The network is convolutional in space and time, so it upscales whole 16 × 64 × 64 clips. A trial step halves the batch if it does not fit in GPU memory. The run reports validation loss and, on full-size validation clips, PSNR, fine detail and frame-to-frame change against the real clip and a bicubic enlargement.
+
+```sh
+.venv/bin/python -m unittest test_upscale          # from kaggle/video
+python3 kaggle/video/build_upscale_kernel.py
+kaggle kernels push -p kaggle/video/upscale_kernel --accelerator NvidiaTeslaT4
+```
+
+The first run is `hashtagpro/kani-video-bora-upscale-v1`: two T4 GPUs, float16, batch 8, activation recomputation and 7.5 hours. Its first attempt ran out of GPU memory without recomputation; the trial step now guards against that.
+
 Every 1,000 steps produces a preview. At the end, all 12 categories receive MP4, animated GIF and contact-sheet samples using one fixed seed. Evaluation compares matching and wrong category labels with identical noise. Frame-motion summaries detect completely static output but do not establish motion realism, semantic accuracy or video quality. This first experiment requires visual review; it is not automatically released to the app.
 
 ```sh
