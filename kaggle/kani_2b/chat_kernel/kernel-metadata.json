@@ -1,0 +1,17 @@
+{
+  "id": "hashtagpro/kani-2b-chat",
+  "title": "Kani 2B Chat",
+  "code_file": "kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "hashtagpro/kani-2b-chat-data"
+  ],
+  "kernel_sources": [
+    "hashtagpro/kani-2b"
+  ]
+}
