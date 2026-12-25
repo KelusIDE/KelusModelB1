@@ -1,0 +1,15 @@
+{
+  "id": "keluscorp/kani-aspectus-computer-v1",
+  "title": "Kani Aspectus Computer v1",
+  "code_file": "kernel.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "keluscorp/kani-aspectus-2-parent"
+  ],
+  "kernel_sources": []
+}
