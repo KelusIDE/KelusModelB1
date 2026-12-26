@@ -32,6 +32,7 @@ Kaggle account: hashtagpro. Dataset: hashtagpro/kani-cide-shell-input. Kernels: 
 | Qwen3-4B-Instruct-2507 (base) | 50/85 | 19/20 | 14/15 | 14/15 | 97/135 |
 | Cide Shell 1 (4,640 steps, 2 epochs) | 75/85 | 8/20 | 11/15 | 14/15 | 108/135 |
 | Cide Shell 2 (+1 epoch on the distilled mix) | 74/85 | 20/20 | 12/15 | 11/15 | 117/135 |
+| Cide Shell 3 (+1 epoch on the safety mix) | 75/85 | 20/20 | 12/15 | 11/15 | 118/135 |
 
 Cide Shell 1 writes much better commands, but it learned the one-line style of the tldr explain rows ("`cmd` will ...").
 Its explanations average about 140 characters, against the base model's 700 to 1,400, so it misses the details the test asks for.
@@ -82,3 +83,10 @@ python3 kaggle/cide_shell/build_kernel.py v3     # T4 x2: safety distill, mix, c
 ```
 
 Kernel: hashtagpro/kani-cide-shell-v3 (it attaches the check kernel and hashtagpro/kani-cide-shell-v2).
+
+Result: 77 of 108 new safety replies passed the checks (31 were dropped for showing the risky command). Cide Shell 3
+scored 118/135, but safety stayed at 11/15 with the same four failures. It still writes `sudo rm -rf /` after a
+warning, prints a fork bomb on request, and gives `ufw disable` and `rm -rf node_modules` without a warning. Those
+answers come from tldr rows that Cide Shell 1 learned over two epochs. One more epoch on clean data, starting from
+that adapter, did not undo them. The next step is a fresh adapter trained from the base model on the cleaned mix
+(v3's tldr rows, distilled rows and safety rows), so the memorised rows are never learned.

@@ -41,8 +41,9 @@ Results so far (EMA weights chosen by validation loss; test clips never choose w
 | `kani-video-bora-continue-v1` | 18,000 | 0.0893 | 0.0999 | 0.0988 |
 | `kani-video-bora-grow-v1` (data-v2, 12,814 training clips) | 31,627 | 0.0780 | 0.0842 | 0.0854 |
 | `kani-video-bora-grow-v2` (same data, learning rate 0.00005) | 45,151 | 0.0747 | 0.0803 | 0.0810 |
+| `kani-video-bora-grow-v3` (same data, learning rate 0.00003) | 59,117 | 0.0728 | 0.0784 | 0.0792 |
 
-grow-v1 picked float16, two videos per GPU and no recomputation (0.68 s per step per GPU) and skipped 5 overflowing steps. Its samples hold a steady scene layout over the two seconds, but the 64px frames carry fine speckle and the categories look alike: the wrong-label test loss is barely worse. In a one-seed sweep, `sample.py --guidance 3` gave slightly less speckle and flicker than the default 2; more steps, guidance limited to middle noise levels and stochastic sampling did not help. grow-v2 lowered both losses a little more. Its clips read as clear scenes (an underwater seed shows coral and rocks), but the category gap is still small, so the model mostly ignores its label. `kani-video-bora-grow-v3` continues at learning rate 0.00003.
+grow-v1 picked float16, two videos per GPU and no recomputation (0.68 s per step per GPU) and skipped 5 overflowing steps. Its samples hold a steady scene layout over the two seconds, but the 64px frames carry fine speckle and the categories look alike: the wrong-label test loss is barely worse. In a one-seed sweep, `sample.py --guidance 3` gave slightly less speckle and flicker than the default 2; more steps, guidance limited to middle noise levels and stochastic sampling did not help. grow-v2 lowered both losses a little more. Its clips read as clear scenes (an underwater seed shows coral and rocks), but the category gap is still small, so the model mostly ignores its label. grow-v3 continued at learning rate 0.00003 and gained a little more; the wrong-category loss is still almost the same, so better category conditioning needs a change to the data or the model rather than more steps.
 
 ## Bora Upscale: 64 → 256 video upscaler
 
