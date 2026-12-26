@@ -18,6 +18,23 @@ Trains on random 8-frame, 128x128 crops; it is fully convolutional in space and 
     python upscale_train.py --out /kaggle/working/upscale --hours 7
     python upscale_train.py --fake --out /tmp/upscale --minutes 1 --tiny    # synthetic clips, CPU smoke test
 """
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - Run test_upscale.py first (about 4 minutes on a CPU), then --fake --tiny --minutes 1 on the GPU. Both catch
+#   mistakes before the data download.
+# - Train an upscaler on the same kind of pictures it will see. A still-photo upscaler turned our video frames into
+#   brush strokes; this one learns from real video and removed that look.
+# - The noise added to the low-resolution input (AUG_MAX while training, AUG_USE at use) teaches the model to read the
+#   base model's speckle as noise. Without it, the upscaler sharpens the speckle.
+# - If CUDA runs out of memory, the trainer halves the batch until a step fits. Keep activation checkpointing on for
+#   large crops.
+# - Watch rss_gib and available_gib in the log. A slow climb means a host-memory leak; --min-free-gib saves and stops
+#   cleanly before the machine kills the run.
+# - Kaggle cannot attach the output of a version that ended in ERROR. To resume one, download its checkpoint.pt and
+#   upload it as a private dataset.
+# - Judge with full-size results (detail and flicker against real clips and bicubic), not only the loss. A lower PSNR
+#   than bicubic is normal for an upscaler that adds detail.
+
 import argparse
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -27,6 +44,7 @@ import json
 import math
 from pathlib import Path, PurePosixPath
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -94,8 +112,11 @@ def window_start(row):
     return int(hashlib.sha256(row['std_path'].encode()).hexdigest()[:8], 16) % (room + 1)
 
 
-def load_clips(rows, threads=8):
-    """Fetch and decode the 256px clips into one uint8 array [n, 16, 256, 256, 3]; screened like the base data."""
+def load_clips(rows, threads=8, path=None):
+    """Fetch and decode the 256px clips into one uint8 array [n, 16, 256, 256, 3]; screened like the base data.
+
+    With path, the array is a file on local disk (np.memmap). Its pages live in the reclaimable file cache instead of
+    process memory: the first full run held ~9 GB of clips in RAM and was killed by the machine after 4.5 hours."""
     def one(row):
         try:
             data = fetch(row['std_path'])
@@ -112,7 +133,8 @@ def load_clips(rows, threads=8):
             return None, 'screened'
         return clip, None
 
-    clips = np.empty((len(rows), FRAMES, SIZE, SIZE, 3), np.uint8)
+    shape = (len(rows), FRAMES, SIZE, SIZE, 3)
+    clips = np.lib.format.open_memmap(path, mode='w+', dtype=np.uint8, shape=shape) if path else np.empty(shape, np.uint8)
     kept, rejected = [], Counter()
     with ThreadPoolExecutor(threads) as pool:
         for begin in range(0, len(rows), 4 * threads):  # bounded chunks: finished clips never pile up in memory
@@ -123,6 +145,8 @@ def load_clips(rows, threads=8):
                     continue
                 clips[len(kept)] = clip
                 kept.append(row)
+    if path:
+        clips.flush()
     return clips[:len(kept)], kept, dict(rejected)
 
 
@@ -387,6 +411,26 @@ def detail(x):
     return float((4 * g[..., 1:-1, 1:-1] - g[..., :-2, 1:-1] - g[..., 2:, 1:-1] - g[..., 1:-1, :-2] - g[..., 1:-1, 2:]).abs().mean())
 
 
+def host_memory():
+    """(this process's resident GiB, machine's available GiB) from /proc on Linux; (None, None) elsewhere."""
+    try:
+        rss = int(next(l for l in open('/proc/self/status') if l.startswith('VmRSS:')).split()[1]) / 2 ** 20
+        available = int(next(l for l in open('/proc/meminfo') if l.startswith('MemAvailable:')).split()[1]) / 2 ** 20
+        return round(rss, 2), round(available, 2)
+    except (OSError, StopIteration):
+        return None, None
+
+
+def trim_host_memory():
+    """Hand freed heap pages back to the OS (glibc only). Upscaler v2's resident memory grew ~2.25 GiB per 1,000 steps
+    with no list holding batches, which looks like heap fragmentation from DataParallel's per-step threads."""
+    try:
+        import ctypes
+        ctypes.CDLL('libc.so.6').malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
+
+
 def flicker(x):
     return float((x[:, 1:] - x[:, :-1]).abs().mean())
 
@@ -430,7 +474,7 @@ def main(argv=None):
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--hours', type=float, default=7.)
     p.add_argument('--minutes', type=float, default=0., help='overrides --hours (smoke tests)')
-    p.add_argument('--train-per-cluster', type=int, default=250)
+    p.add_argument('--train-per-cluster', type=int, default=200)
     p.add_argument('--val-per-cluster', type=int, default=4)
     p.add_argument('--batch', type=int, default=8)
     p.add_argument('--frames', type=int, default=8)
@@ -446,6 +490,8 @@ def main(argv=None):
     p.add_argument('--fake', action='store_true', help='synthetic clips, no download')
     p.add_argument('--tiny', action='store_true', help='small network for smoke tests')
     p.add_argument('--no-checkpointing', action='store_true', help='keep all activations (faster, far more GPU memory)')
+    p.add_argument('--min-free-gib', type=float, default=2., help='save and finish if machine RAM available drops below this')
+    p.add_argument('--clip-dir', default=tempfile.gettempdir(), help='local disk folder for the training clip file (not saved output)')
     p.add_argument('--device', default='cuda' if torch.cuda.is_available() else 'cpu')
     a = p.parse_args(argv)
     started = time.monotonic()
@@ -470,7 +516,12 @@ def main(argv=None):
         train_rows, val_rows = pick_rows(rows, a.train_per_cluster, 'train'), pick_rows(rows, a.val_per_cluster, 'validation')
         assert not {r['source_key'] for r in train_rows} & {r['source_key'] for r in val_rows}
         val, val_rows, val_rejected = load_clips(val_rows, a.threads)
-        train, train_rows, train_rejected = load_clips(train_rows, a.threads)
+        disk = Path(a.clip_dir)
+        disk.mkdir(parents=True, exist_ok=True)
+        need = len(train_rows) * FRAMES * SIZE * SIZE * 3
+        on_disk = shutil.disk_usage(disk).free > need + 4 * 2 ** 30
+        train, train_rows, train_rejected = load_clips(train_rows, a.threads, disk / 'bora-upscale-train.npy' if on_disk else None)
+        say(phase='clips', storage='disk' if on_disk else 'memory', gib=round(need / 2 ** 30, 2))
         data_info = dict(manifest_rows=len(rows), train=len(train), validation=len(val), train_rejected=train_rejected,
                          validation_rejected=val_rejected, train_sources=len({r['source_key'] for r in train_rows}),
                          split='data.split_for(source_key): train assets only; validation assets for scores; test assets never loaded')
@@ -547,7 +598,7 @@ def main(argv=None):
     while time.monotonic() - started < budget - final_reserve:
         for group in optimizer.param_groups:
             group['lr'] = a.lr * min(1., (step + 1) / a.warmup)
-        hr = random_batch(train, a.batch, a.frames, a.crop, rng).to(device, non_blocking=True)
+        hr = random_batch(train, a.batch, a.frames, a.crop, rng).to(device)
         with torch.autocast('cuda', dtype=torch.float16, enabled=amp):
             loss = loss_fn(model, hr)
         scaler.scale(loss).backward()
@@ -566,9 +617,15 @@ def main(argv=None):
         step += 1
         losses.append(loss.item())
         if step % 100 == 0:
+            trim_host_memory()
+            rss, available = host_memory()
             say(phase='train', step=step, loss=round(float(np.mean(losses)), 5), grad=round(float(grad), 3), skipped=skipped,
-                steps_per_second=round(100 / (time.monotonic() - window), 2))
+                steps_per_second=round(100 / (time.monotonic() - window), 2), rss_gib=rss, available_gib=available)
             losses, window = [], time.monotonic()
+            if available is not None and available < a.min_free_gib:
+                # The first full run was killed (SIGKILL) at step ~8,100 with no warning; stop cleanly instead.
+                say(phase='low-memory', step=step, available_gib=available)
+                break
         if step % a.eval_every == 0:
             score = validation_loss(ema, val, device)
             net.train()

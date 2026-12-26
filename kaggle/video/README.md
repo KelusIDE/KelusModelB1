@@ -40,14 +40,15 @@ Results so far (EMA weights chosen by validation loss; test clips never choose w
 | `kani-video-bora-v1` | 6,000 | 0.1220 | 0.1483 | 0.1514 |
 | `kani-video-bora-continue-v1` | 18,000 | 0.0893 | 0.0999 | 0.0988 |
 | `kani-video-bora-grow-v1` (data-v2, 12,814 training clips) | 31,627 | 0.0780 | 0.0842 | 0.0854 |
+| `kani-video-bora-grow-v2` (same data, learning rate 0.00005) | 45,151 | 0.0747 | 0.0803 | 0.0810 |
 
-grow-v1 picked float16, two videos per GPU and no recomputation (0.68 s per step per GPU) and skipped 5 overflowing steps. Its samples hold a steady scene layout over the two seconds, but the 64px frames carry fine speckle and the categories look alike: the wrong-label test loss is barely worse. In a one-seed sweep, `sample.py --guidance 3` gave slightly less speckle and flicker than the default 2; more steps, guidance limited to middle noise levels and stochastic sampling did not help. `kani-video-bora-grow-v2` continues on the same data at learning rate 0.00005.
+grow-v1 picked float16, two videos per GPU and no recomputation (0.68 s per step per GPU) and skipped 5 overflowing steps. Its samples hold a steady scene layout over the two seconds, but the 64px frames carry fine speckle and the categories look alike: the wrong-label test loss is barely worse. In a one-seed sweep, `sample.py --guidance 3` gave slightly less speckle and flicker than the default 2; more steps, guidance limited to middle noise levels and stochastic sampling did not help. grow-v2 lowered both losses a little more. Its clips read as clear scenes (an underwater seed shows coral and rocks), but the category gap is still small, so the model mostly ignores its label. `kani-video-bora-grow-v3` continues at learning rate 0.00003.
 
 ## Bora Upscale: 64 → 256 video upscaler
 
 Enlarging Bora frames one at a time with the Pixels picture upscalers, which learned from still photos, turns the base model's speckle into brush-stroke texture. `upscale_train.py` trains a separate 25,316,355-parameter video upscaler from random weights. An EDM U-Net sees the noisy 256px clip beside the bicubic-enlarged 64px clip, with 2D convolutions inside each frame and 1D convolutions plus attention across frames, so added detail stays consistent from frame to frame. It learns from real Bora 256px clips shrunk to 64px with a box average (within about 2/255 of the ffmpeg area scaler used for the base data). Noise of a known level is added to the 64px input while training (0 to 0.3) and at use (0.1), so the model reads speckle as noise rather than detail.
 
-Data: up to 250 clips per category from training assets only (`data.split_for`), at most two per source asset, and 48 validation clips; test assets are never loaded. Training uses random 8-frame 128×128 crops. The network is convolutional in space and time, so it upscales whole 16 × 64 × 64 clips. A trial step halves the batch if it does not fit in GPU memory. The run reports validation loss and, on full-size validation clips, PSNR, fine detail and frame-to-frame change against the real clip and a bicubic enlargement.
+Data: up to 200 clips per category from training assets only (`data.split_for`), at most two per source asset, and 48 validation clips; test assets are never loaded. Training uses random 8-frame 128×128 crops. The network is convolutional in space and time, so it upscales whole 16 × 64 × 64 clips. A trial step halves the batch if it does not fit in GPU memory. The run reports validation loss and, on full-size validation clips, PSNR, fine detail and frame-to-frame change against the real clip and a bicubic enlargement.
 
 ```sh
 .venv/bin/python -m unittest test_upscale          # from kaggle/video
@@ -55,9 +56,19 @@ python3 kaggle/video/build_upscale_kernel.py
 kaggle kernels push -p kaggle/video/upscale_kernel --accelerator NvidiaTeslaT4
 ```
 
-The first run is `hashtagpro/kani-video-bora-upscale-v1`: two T4 GPUs, float16, batch 8, activation recomputation and 7.5 hours. Its first attempt ran out of GPU memory without recomputation; the trial step now guards against that.
+The first run is `hashtagpro/kani-video-bora-upscale-v1`: two T4 GPUs, float16, batch 8, activation recomputation and 7.5 hours. Its first attempt ran out of GPU memory without recomputation; the trial step now guards against that. The second attempt reached step 8,100 (validation loss 0.0703 at step 8,000) and was then killed without an error message.
 
-Every 1,000 steps produces a preview. At the end, all 12 categories receive MP4, animated GIF and contact-sheet samples using one fixed seed. Evaluation compares matching and wrong category labels with identical noise. Frame-motion summaries detect completely static output but do not establish motion realism, semantic accuracy or video quality. This first experiment requires visual review; it is not automatically released to the app.
+`hashtagpro/kani-video-bora-upscale-v2` resumed from that attempt's step-7,723 checkpoint, uploaded as a private dataset (`--resume-dataset`) because Kaggle cannot attach the output of a version that ended in an error. Training clips now live in a file on disk instead of in RAM. The log showed the process's memory still growing by about 2.25 GiB per 1,000 steps, which explains the earlier kill. At step 18,900 free memory fell below `--min-free-gib`, and the run saved and finished cleanly.
+
+| Full-size validation clips | Upscaler (step 18,900) | Bicubic | Real 256px clip |
+| :--- | ---: | ---: | ---: |
+| Fine detail | 0.0337 | 0.0112 | 0.0544 |
+| Frame-to-frame change (flicker) | 0.0487 | 0.0416 | 0.0492 |
+| PSNR against the real clip | 30.41 dB | 31.33 dB | |
+
+Best validation loss was 0.0630. The upscaler draws about three times the fine detail of bicubic, and its flicker matches real video. A slightly lower PSNR than bicubic is expected from a model that adds detail. On Bora samples it removes the painted look, though clips stay soft because the 64px base frames hold little detail. The next run releases freed heap memory every 100 steps (`malloc_trim`) and caps glibc's memory arenas, which should stop the growth.
+
+Every 1,000 steps produces a preview. At the end, all 12 categories receive MP4, animated GIF and contact-sheet samples using one fixed seed. Evaluation compares matching and wrong category labels with identical noise. Frame-motion summaries detect completely static output but do not establish motion realism, semantic accuracy or video quality. Watch the samples yourself before you use a run's weights.
 
 ```sh
 .venv/bin/python kaggle/video/test_video.py -v

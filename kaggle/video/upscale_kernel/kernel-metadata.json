@@ -1,6 +1,6 @@
 {
-  "id": "hashtagpro/kani-video-bora-upscale-v1",
-  "title": "Kani Video Bora Upscale v1",
+  "id": "hashtagpro/kani-video-bora-upscale-v2",
+  "title": "Kani Video Bora Upscale v2",
   "code_file": "kernel.py",
   "language": "python",
   "kernel_type": "script",
@@ -8,7 +8,9 @@
   "enable_gpu": true,
   "enable_tpu": false,
   "enable_internet": true,
-  "dataset_sources": [],
+  "dataset_sources": [
+    "hashtagpro/kani-video-bora-upscale-checkpoint"
+  ],
   "kernel_sources": [],
   "competition_sources": []
 }

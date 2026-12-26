@@ -1,6 +1,6 @@
 {
-  "id": "keluscorp/kani-video-bora-grow-v2",
-  "title": "Kani Video Bora Grow v2",
+  "id": "keluscorp/kani-video-bora-grow-v3",
+  "title": "Kani Video Bora Grow v3",
   "code_file": "kernel.py",
   "language": "python",
   "kernel_type": "script",
@@ -10,7 +10,7 @@
   "enable_internet": true,
   "dataset_sources": [],
   "kernel_sources": [
-    "keluscorp/kani-video-bora-grow-v1",
+    "keluscorp/kani-video-bora-grow-v2",
     "keluscorp/kani-video-bora-data-v2"
   ],
   "competition_sources": []

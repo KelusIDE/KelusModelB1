@@ -95,6 +95,10 @@ class Network(unittest.TestCase):
             grads.append(torch.cat([p.grad.flatten() for p in net.parameters() if p.grad is not None]))
         self.assertTrue(torch.allclose(grads[0], grads[1], atol=1e-5))
 
+    def test_host_memory_reads_proc_or_returns_none(self):
+        rss, available = U.host_memory()
+        self.assertTrue((rss is None and available is None) or (rss > 0 and available > 0))
+
     def test_shrink_is_box_average(self):
         hr = torch.rand(1, 2, 3, 8, 8)
         self.assertTrue(torch.allclose(U.shrink(hr)[0, 0, :, 0, 0], hr[0, 0, :, :4, :4].mean((1, 2))))
@@ -103,6 +107,34 @@ class Network(unittest.TestCase):
         net = U.VideoSR(**U.TINY)
         with self.assertRaises(ValueError):
             net(torch.zeros(1, 2, 3, 31, 31), torch.zeros(1), torch.zeros(1, 2, 3, 31, 31), torch.zeros(1))
+
+
+class Loading(unittest.TestCase):
+    def test_disk_and_memory_storage_agree_and_bad_clips_are_skipped(self):
+        import numpy as np
+        rows = [dict(U.pick_rows([fake_row(i) for i in range(300)], 3, 'train')[j]) for j in range(3)]
+        ramp = (np.indices((256, 256)).sum(0) % 200).astype(np.uint8)  # varied but smooth, slow frame-to-frame change
+        pixels = np.stack([np.stack([ramp + t] * 3, -1) for t in range(37)])
+        real_fetch, real_decode = U.fetch, U.decode
+
+        def fetch(path):
+            if path == rows[1]['std_path']:
+                raise OSError('network')
+            return b'x'
+
+        U.fetch, U.decode = fetch, lambda name, size, frames: pixels.copy()
+        try:
+            ram, kept, rejected = U.load_clips(rows, threads=2)
+            with tempfile.TemporaryDirectory() as folder:
+                disk, kept_disk, _ = U.load_clips(rows, threads=2, path=Path(folder) / 'clips.npy')
+                self.assertIsInstance(disk, np.memmap)
+                self.assertTrue(np.array_equal(np.asarray(disk), ram))
+                del disk
+        finally:
+            U.fetch, U.decode = real_fetch, real_decode
+        self.assertEqual(len(ram), 2)
+        self.assertEqual(rejected, {'OSError': 1})
+        self.assertEqual([r['std_path'] for r in kept], [r['std_path'] for r in kept_disk])
 
 
 class Training(unittest.TestCase):
