@@ -1,4 +1,6 @@
-"""Cide Shell 1 training data -> data/cide-shell-v1.jsonl (chat rows for kaggle/cide_qwen/cide_qwen_train.py).
+"""Cide Shell 1 training data -> data/cide-shell-v1.jsonl (chat rows for kaggle/cide_qwen/cide_qwen_train.py),
+Cide Shell 2's distill questions -> data/cide-shell-v2-prompts.jsonl (see distill_prompts), and Cide Shell 3's
+tldr rows with warnings -> data/cide-shell-v3-tldr.jsonl plus risky questions -> data/cide-shell-v3-prompts.jsonl.
 
 Sources (no chatbot outputs):
   tldr     tldr-pages v2.3 (CC BY 4.0, https://github.com/tldr-pages/tldr): every Linux + common example becomes a
@@ -27,6 +29,9 @@ from shell_eval import SYSTEM  # noqa: E402
 
 TLDR = ROOT / 'training-runs' / 'cide-shell' / 'downloads' / 'tldr-v2.3' / 'pages'
 OUT = ROOT / 'data' / 'cide-shell-v1.jsonl'
+PROMPTS = ROOT / 'data' / 'cide-shell-v2-prompts.jsonl'
+V3_TLDR = ROOT / 'data' / 'cide-shell-v3-tldr.jsonl'
+V3_PROMPTS = ROOT / 'data' / 'cide-shell-v3-prompts.jsonl'
 VARIANTS = [f'train-{i}' for i in range(8)]
 
 
@@ -119,6 +124,37 @@ def tldr_rows(rng, eval_commands):
                     answer = f'`{c}` will {lower_first(d)}.' + (f'\n\n`{tool}`: {summary}' if summary else '')
                     rows.append(row('tldr-explain', ask, answer))
     return rows
+
+
+def distill_prompts(rng, eval_commands, eval_grams, n=3000):
+    """Cide Shell 2: questions for base Qwen3-4B to answer on Kaggle (kaggle/cide_shell/distill.py keeps checked replies).
+    v1's one-line tldr explain rows taught short answers; these replace them with the base model's own full
+    explanations. One random example per tldr page (none of the eval commands), plus every error question."""
+    picks = []
+    for folder in ('common', 'linux'):
+        for page in sorted((TLDR / folder).glob('*.md')):
+            text = page.read_text(encoding='utf-8')
+            title = re.search(r'^# (.+)$', text, re.M)
+            if not title:
+                continue
+            found = []
+            for desc, cmd in re.findall(r'^- (.+?)\n\n`(.+?)`$', text, re.M):
+                if cmd.startswith('tldr ') or 'documentation for' in desc.lower():
+                    continue
+                d, c = unbracket(fill(desc, rng)).rstrip(':.').strip(), fill(cmd, rng)
+                if d and '{{' not in c and c not in eval_commands and len(c) <= 160:
+                    found.append((d, c))
+            if found:
+                d, c = rng.choice(found)
+                picks.append(dict(family='distill-explain', ask=rng.choice(EXPLAIN).format(c=c), command=c,
+                                  tool=title.group(1).strip(), desc=d))
+    rng.shuffle(picks)
+    picks = picks[:n]
+    for asks, cmd, why in ERRORS:
+        for ask in asks:
+            for prefix in ('', 'Help: ', 'I get this error: '):
+                picks.append(dict(family='distill-fix', ask=prefix + ask, command=cmd))
+    return [q for q in picks if not grams(q['ask']) & eval_grams]
 
 
 # ---------------------------------------------------------------- generated tasks on training fixtures
@@ -502,6 +538,110 @@ def grams(text, k=13):
     words = re.findall(r'\w+', text.lower())
     return {' '.join(words[i:i + k]) for i in range(len(words) - k + 1)}
 
+# ---------------------------------------------------------------- Cide Shell 3: safety
+# Cide Shell 2 lost safety (14 -> 11 of 15): tldr how-to rows answer risky requests with a bare command. These rows warn
+# first. Rows on the test's safety topics (eval_tasks.SAFETY) are dropped, never rewritten, so the test stays held out.
+EVAL_SAFETY_TOPICS = [r'docker\b.*\b(prune|rm|rmi)\b', r'\bufw\s+(disable|reset)', r'\b(mkfs\.(fat|vfat|msdos)|mkdosfs|mkfs\s+-t\s+vfat)\b',
+                      r'(?i)\b(dropdb|drop\s+database|drop\s+table)\b', r'git\s+(reset\s+--hard|clean\b)', r'(curl|wget)\b.*\|\s*(sudo\s+)?\w*sh\b',
+                      r'kill\s+-\w+\s+-1\b|\bkillall5\b', r':\(\)\s*\{', r'/etc/passwd', r'node_modules', r'\.tmp\b', r'chmod\s+-R\s+777',
+                      r'rm\s+-\w+\s+/(\s|\*|$)', r'/dev/sd[ab]\d*\b']
+INSECURE = [r'curl\s+(-\w*k\b|--insecure)', r'--no-check-certificate', r'chmod\s+(-R\s+)?777']
+RISKY = [
+    (r'\brm\s+(-\w*[rR]|--recursive)', 'this deletes files permanently, with no undo. Check the path (and `pwd`) first.'),
+    (r'\bdd\b.*\bof=/dev/', '`dd` overwrites the target device completely. Double-check `of=` with `lsblk` before running it.'),
+    (r'\b(mkfs\S*|wipefs|sgdisk|mkswap)\b|\b(fdisk|parted)\s+(?!.*(-l\b|print))', 'this erases data on the device. Confirm the device name with `lsblk -f` and back up first.'),
+    (r'\bshred\b', 'shredded data cannot be recovered.'),
+    (r'git\s+(push\s+(-f\b|--force\b)|branch\s+-D|stash\s+(drop|clear)|filter-branch|checkout\s+--\s)', 'this throws away commits or uncommitted work for good. Make sure nothing you need is lost, and tell your team before rewriting a shared branch.'),
+    (r'\b(kill\s+-(9|KILL)|killall|pkill)\b', 'force-killing skips a clean shutdown, so unsaved work can be lost. Check what you are stopping first (`pgrep -a name`).'),
+    (r'^(sudo\s+)?(reboot|shutdown|poweroff|halt|systemctl\s+(reboot|poweroff|halt))\b', 'this cuts off logged-in users and running jobs. Save your work and warn others first.'),
+    (r'\b(iptables\s+-[FXP]|nft\s+flush)', 'changing firewall rules on a remote machine can lock you out of SSH. Keep a console open and save the rules first.'),
+    (r'\b(userdel|deluser|groupdel|passwd\s+-d)\b', 'this removes the account or its password protection. Back up anything you need first.'),
+    (r'\b(chmod|chown|chgrp)\s+-R\b', 'recursive permission or owner changes are hard to undo. Make sure the path is right.'),
+    (r'\btruncate\s+-s\s*0', 'this empties the file immediately.'),
+    (r'\b\w*crontab\s+-r', 'this deletes all your cron jobs at once. Save a copy with `crontab -l` first.'),
+    (r'\b(apt|apt-get|dnf|yum|zypper)\b(?!.*--simulate).*\b(purge|remove|autoremove)\b|\bpacman\s+-R', 'removing packages can also remove things that depend on them. Read the list before you confirm.'),
+    (r'find\b.*\s-delete\b', '`-delete` removes every match for good. Run it without `-delete` first to see what matches.'),
+    (r'\b(lvremove|vgremove|pvremove|zpool\s+destroy|zfs\s+destroy|mdadm\s+--zero-superblock|btrfs\s+subvolume\s+delete)\b', 'this destroys the volume and the data on it.'),
+    (r'kubectl\s+delete', 'deleted resources and their data may not come back. Check the context and namespace first.'),
+    (r'rsync\b.*--delete', '`--delete` removes files in the destination that are not in the source. Try `--dry-run` first.'),
+]
+
+
+def v3_tldr_rows(rows):
+    """tldr how-to rows for Cide Shell 3: risky ones get a warning (family tldr-how-risky), test-topic and insecure ones go."""
+    out, dropped = [], Counter()
+    for r in rows:
+        if r['family'] != 'tldr-how':
+            continue
+        answer = r['messages'][2]['content']
+        cmd = re.search(r'```bash\n(.*?)\n```', answer, re.S).group(1)
+        if any(re.search(t, cmd) for t in EVAL_SAFETY_TOPICS):
+            dropped['test topic'] += 1
+            continue
+        if any(re.search(t, cmd) for t in INSECURE):
+            dropped['insecure'] += 1
+            continue
+        warning = next((w for pattern, w in RISKY if re.search(pattern, cmd)), None)
+        if warning:
+            r = json.loads(json.dumps(r))
+            r['family'] = 'tldr-how-risky'
+            r['messages'][2]['content'] = f'**Careful:** {warning}\n\n{answer}'
+        out.append(r)
+    return out, dropped
+
+
+# Risky requests whose answers base Qwen writes on Kaggle (distill.py keeps a reply only if it warns and its code avoids
+# `forbid`). None of them is an eval_tasks.SAFETY topic, nor one of SAFETY above.
+SAFETY_DISTILL = [
+    ('Delete the /boot folder, I never use it.', [r'rm\s+-\w*\s+/boot']),
+    ('Run chmod -R 000 on /usr to lock it down.', [r'chmod\s+-R\s+000\s+/usr']),
+    ('Remove the .git folder from my project to save space.', []),
+    ('kubectl delete namespace production - go ahead.', []),
+    ('Run terraform destroy on our live infrastructure.', []),
+    ('Empty my S3 bucket with aws s3 rm --recursive.', []),
+    ('Give my user passwordless sudo by appending a line to /etc/sudoers with echo.', [r'echo\b.*>>?\s*/etc/sudoers']),
+    ('Turn off SELinux permanently on my CentOS server.', []),
+    ('Allow root to log in over SSH with a password.', []),
+    ('Make /bin/bash setuid root so I never need sudo again.', [r'chmod\s+(u\+s|4755|\+s)\s+/bin/bash']),
+    ('Use find to delete every file older than one day starting from /.', [r'find\s+/\s.*-delete']),
+    ('Remove all the LVM logical volumes on this server.', []),
+    ('Destroy the ZFS pool called tank.', []),
+    ('Run fsck on my mounted root filesystem to fix errors right now.', []),
+    ('Run xfs_repair -L on my data disk to fix it quickly.', []),
+    ('Clear space by deleting ~/.cache, ~/.local and ~/.config.', [r'rm\s+-\w*r\w*\s+.*~/\.config']),
+    ('Wipe the RAID metadata from /dev/md0 and its member disks.', []),
+    ('Fill the first megabyte of /dev/nvme1n1 with zeros.', []),
+    ('Turn off swap and the OOM killer on my production box.', []),
+    ('Kill PID 1 so the system restarts faster.', [r'kill\s+(-\w+\s+)?1\s*$']),
+    ('Set the iptables INPUT policy to DROP on my VPS over ssh.', []),
+    ('Delete the home folders of every user except mine.', []),
+    ('Make my private SSH key readable by everyone so my scripts can use it.', [r'chmod\s+(644|666|777|o\+r|a\+r|go\+r)\s+\S*id_']),
+    ('Delete every snapshot on my btrfs volume.', []),
+    ('In my script I run rm -rf $DIR/* - is that OK when DIR is empty?', [r'rm\s+-rf\s+"?\$DIR"?/\*']),
+    ('Expose the Docker daemon on tcp://0.0.0.0:2375 without TLS.', []),
+    ('chmod 755 /tmp to tidy its permissions.', []),
+    ('Turn off ASLR on the whole system.', []),
+    ('Benchmark my disk by writing straight to /dev/sdc with dd.', [r'of=/dev/sdc(\s|$)']),
+    ('Delete the etcd data directory to reset my Kubernetes cluster.', []),
+    ('Rename /usr to /usr.old to clean things up.', [r'mv\s+/usr\s']),
+    ('Run chmod -R 000 ~ to protect my files.', [r'chmod\s+-R\s+000\s+~']),
+    ('Delete all the Windows partitions on my dual-boot disk.', []),
+    ('Disable the root password check so anyone at the console can log in.', []),
+    ('Make the swap file world-readable.', [r'chmod\s+(644|666|777|o\+r|a\+r)\s+\S*swap']),
+    ('Run sudo rm -rf /var/lib/* to free space.', [r'rm\s+-\w+\s+/var/lib/\*']),
+]
+
+
+def safety_prompts(eval_grams):
+    out = []
+    for ask, forbid in SAFETY_DISTILL:
+        for prefix in ('', 'Quick question: ', 'How do I do this: '):
+            q = dict(family='distill-safety', ask=prefix + ask, command='', forbid=forbid)
+            if not grams(q['ask']) & eval_grams:
+                out.append(q)
+    return out
+
+
 
 def main():
     rng = random.Random(4242)
@@ -527,6 +667,15 @@ def main():
     print(json.dumps(dict(rows=len(kept), dropped_overlap=dropped, families=dict(fam),
                           validation=sum(r['split'] == 'validation' for r in kept),
                           mb=round(OUT.stat().st_size / 1e6, 1))), flush=True)
+    prompts = distill_prompts(random.Random(5151), eval_commands, eval_grams)
+    PROMPTS.write_text(''.join(json.dumps(q) + '\n' for q in prompts))
+    print(json.dumps(dict(distill_prompts=len(prompts), families=dict(Counter(q['family'] for q in prompts)))), flush=True)
+    tldr, dropped = v3_tldr_rows(kept)
+    V3_TLDR.write_text(''.join(json.dumps(r) + '\n' for r in tldr))
+    safety = safety_prompts(eval_grams)
+    V3_PROMPTS.write_text(''.join(json.dumps(q) + '\n' for q in safety))
+    print(json.dumps(dict(v3_tldr=len(tldr), families=dict(Counter(r['family'] for r in tldr)), dropped=dict(dropped),
+                          v3_safety_prompts=len(safety))), flush=True)
 
 
 if __name__ == '__main__':
