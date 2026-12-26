@@ -1,8 +1,15 @@
 """Long, resumable Cide-only SaaS curriculum using the existing NumPy trainers.
 
 30,000 raw web/code updates, then 20,000 assistant-target instruction updates.
-Creates a candidate checkpoint; never changes Kani, the CLI build, or deployment.
+It writes a candidate checkpoint and leaves Kani and the CLI build unchanged.
 """
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - This is a long curriculum. Keep the raw web/code phase and the instruction phase in separate checkpoints so you
+#   can go back to the first phase if the second one makes things worse.
+# - Check licenses of any code you add to the raw phase. Permissive licenses (MIT, Apache-2.0, BSD) are the safe
+#   choice for a model you plan to share.
+
 import argparse
 import fcntl
 import json

@@ -225,6 +225,7 @@ export, not a resumable training checkpoint.
 
 | Goal | Guide |
 | :--- | :--- |
+| Train a model for your own idea, step by step | [Hands-on guide](TRAIN_YOUR_OWN.md) |
 | Understand the original pretraining recipe | [Foundation training](FOUNDATION_TRAINING.md) |
 | Prepare cloud training and resume runs | [Cloud training](CLOUD_TRAINING.md), [`kaggle/`](kaggle/), [`notebooks/`](notebooks/) |
 | Improve instruction following and paragraph writing | [Local chat training](LOCAL_CHAT_TRAINING.md), [Topic training](TOPIC_TRAINING.md) |

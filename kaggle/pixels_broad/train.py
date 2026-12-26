@@ -1,3 +1,19 @@
+"""Kani Pixels Broad: continue our own Pixels v3 image denoiser with a new caption encoder, so it draws from text.
+
+See kaggle/pixels_broad/README.md for the data, the Kaggle kernel and how to run it.
+"""
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - New layers start from random weights while the parent's layers are already trained. --text-lr-mult gives the new
+#   caption encoder a higher learning rate so it catches up without wrecking the parent.
+# - Deduplicate images across splits before training (this script hashes resized pixels). Duplicates in the test set
+#   make scores look better than they are.
+# - Do not flip images when captions mention direction ("on the left"). A flip makes the caption wrong.
+# - Drop the caption on a share of the steps (15% here). That is what lets classifier-free guidance work at sampling
+#   time.
+# - --max-host-gib saves and stops before Kaggle's machine runs out of RAM, which otherwise kills the run without a
+#   checkpoint.
+
 import argparse
 import copy
 import gc

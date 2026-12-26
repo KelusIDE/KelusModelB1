@@ -1,3 +1,16 @@
+"""Teach our own Aspectus 2 picture describer to answer questions about an image (VQA v2 plus rendered practice
+images).
+
+See kaggle/aspectus/VQA.md for the data, credits and the Kaggle kernel.
+"""
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - Split by image. Several questions share one picture, so splitting by question leaks the picture into the test.
+# - Loss covers the answer and EOS only. The question is context, not something the model should learn to write.
+# - Reject examples that are too long instead of cutting them. A cut-off answer teaches the wrong ending.
+# - Use a different font or layout for validation and test renders than for training, so the score shows reading
+#   rather than memorising one font.
+
 import argparse
 from collections import Counter
 import json

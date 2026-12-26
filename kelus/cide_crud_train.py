@@ -1,8 +1,14 @@
 """Focused Cide repair curriculum after the completed v2 run.
 
 Trains varied SQLite contracts, then executes the unchanged v2 development
-checks and a separate set of schema/identifier cases. Does not deploy a model.
+checks and a separate set of schema/identifier cases.
 """
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - Generated code runs during these checks. Run them only in a sandbox (a container or a throwaway user without
+#   network access), never on a machine that holds your keys or files.
+# - Keep the schema and identifier cases out of the training rows, or the score measures memory instead of skill.
+
 import argparse
 import fcntl
 import json

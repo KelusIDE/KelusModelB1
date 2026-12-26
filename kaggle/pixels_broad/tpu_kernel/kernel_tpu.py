@@ -2,8 +2,7 @@
 Kani Otter 4.13 + the Kani Pixels v3 parent from hashtagpro/kani-pixels-tpu-weights, on the Kani Aspectus picture parts
 (kani-aspectus-data / -megalithN / -pd12mN outputs + the Open Images upload). A stopped session continues when this
 kernel's own output is attached as well; hashtagpro/pixels-broad-v4 holds the first session's checkpoint (one H100
-session on Modal), and --phase-lr starts a new warmup + cosine phase on top of its finished plan. This launcher never imports JAX, so the TPU stays free for the trainer.
-Nothing is deployed from here."""
+session on Modal), and --phase-lr starts a new warmup + cosine phase on top of its finished plan. This launcher never imports JAX, so the TPU stays free for the trainer."""
 import glob
 from pathlib import Path
 import subprocess

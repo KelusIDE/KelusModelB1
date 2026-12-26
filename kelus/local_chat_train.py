@@ -7,6 +7,16 @@ By default, uses our newer raw-text base and varied human-written instruction da
 preserving the existing site and checkpoints. Accepts a separate parent, run, data,
 step budget and probe file for a new curriculum. See TOPIC_TRAINING.md.
 """
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - Write the probe cases (--cases) before you train: a handful of prompts you care about with what a good answer must
+#   contain. Reading probe replies after each stage tells you more than the loss curve.
+# - Use --last-reply-only when your rows are multi-turn conversations but you only trust the final reply. The earlier
+#   turns are still read as context.
+# - Give each new idea its own --run folder so a failed curriculum never overwrites a good checkpoint.
+# - Mix your new rows with some of the parent's original data. Training on new rows alone tends to make the model
+#   forget how it used to answer everything else.
+
 import argparse
 import fcntl
 import json

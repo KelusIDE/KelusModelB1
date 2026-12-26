@@ -1,7 +1,7 @@
 """Kani Aspectus 2 TPU check (20 minutes: speed, memory, validation on a real TPU): aspectus_tpu.py from dataset hashtagpro/kani-aspectus-code on every
 attached picture part (Open Images upload + the kani-aspectus-data / -megalithN / -pd12mN outputs). A stopped session
 continues when this kernel's own output is attached as well. This launcher never imports JAX, so the TPU stays free
-for the trainer. Nothing is deployed from here."""
+for the trainer."""
 import glob
 from pathlib import Path
 import subprocess

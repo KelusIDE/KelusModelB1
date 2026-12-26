@@ -3,6 +3,19 @@
 NumPy arithmetic only. Stable total-step schedule, resumable RNG/Adam state,
 CPU microbatch accumulation, exclusive run lock, atomic checkpoints/status.
 """
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - --steps is the TOTAL for the run, including earlier sessions. To train longer, raise --steps and pass --resume;
+#   the learning-rate schedule stays the same instead of restarting.
+# - Use --max-seconds for sessions with a time limit. The run stops at the next finished step and saves, so the next
+#   session can resume without losing work.
+# - Hold out validation documents that never appear in training, and watch the gap between training and validation
+#   loss. A widening gap on a small corpus calls for more data or a smaller model, not more steps.
+# - Pretraining is slow on the CPU. Try a few hundred steps here to check the data, then use kelus.gpu_train pretrain
+#   (Mac GPU, same file format) or a cloud GPU for the real run.
+# - Before deleting anything, check disk space with df -h. Checkpoints with Adam state are about three times the size
+#   of the weights alone.
+
 import argparse
 import fcntl
 import json

@@ -10,7 +10,7 @@ on 70% code and 30% English, about 0.36B tokens a session, with a 2,048-token co
 Documents that share 13 words with the six benchmark test sets are dropped (contamination.npy from Otter's output).
 The first session starts the run from Otter's checkpoint (`kani_advanced.py restart`: weights and optimizer kept,
 learning rate warmed up again); later sessions go on from this kernel's own output. Cide 6 is then fine-tuned from the
-exported kani-advanced.npz on the Mac's Cide data. Nothing is deployed from here.
+exported kani-advanced.npz on the Mac's Cide data.
 
 Every session: dataset keluscorp/kani-cide-base-code (kani_advanced.py + kani_tokenizer.json), internet on, T4 x2.
 """

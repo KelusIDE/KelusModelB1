@@ -1,3 +1,20 @@
+"""Queue one local eight-language Kani pilot after other training finishes, then compare it with the parent.
+
+    .venv/bin/python -m kelus.multilingual_train --parent checkpoints/kani-otter-4-13-release.npz
+
+It waits for competing training jobs, trains with kelus.gpu_train instruct (balanced by language), and writes
+per-language validation NLL for the parent and the candidate to the run folder.
+"""
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - The default --parent may not exist in your clone. Pass the checkpoint you want to start from.
+# - Lower per-language NLL is a good sign, but it does not prove the model writes fluent text. Have a speaker of each
+#   language read sample replies before you use the candidate.
+# - Small models have limited room. Adding languages can make English worse, so run your English tests on the
+#   candidate too.
+# - Keep each language's data balanced (the trainer uses --balance-field language). Otherwise the largest language
+#   takes over.
+
 import argparse
 import fcntl
 import hashlib

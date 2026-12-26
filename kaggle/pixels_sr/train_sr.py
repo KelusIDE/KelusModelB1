@@ -12,6 +12,18 @@ Data: COCO 2017 full-size photos (train2017 for training, val2017 held out for s
     python train_sr.py sr1 --images /kaggle/input --out /kaggle/working/sr1 --device cuda:0 --hours 10.3
     python train_sr.py sr2 --images /kaggle/input --out /kaggle/working/sr2 --device cuda:1 --hours 10.3
 """
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - Train one part per GPU (sr1 on cuda:0, sr2 on cuda:1) so both finish in one session.
+# - Degrade the low-resolution training input the way real inputs are degraded (blur, noise, JPEG). sr2 learns to
+#   clean up sr1's output because of this.
+# - A photo upscaler paints its own photo texture onto other kinds of pictures. For video or drawings, train on that
+#   kind of data instead (see kaggle/video/upscale_train.py).
+# - Keep the GAN phase (--gan-after-hours) small and late. It adds crispness but can add fake texture; compare samples
+#   before and after.
+# - If you export to the browser, test the export early. WebGPU had a bug with 6-channel convolutions that only showed
+#   up there.
+
 import argparse
 import glob
 import io

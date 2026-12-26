@@ -2,7 +2,7 @@
 the first T4 run's best weights (hashtagpro/kani-aspectus output, aspectus/best.safetensors, 75M) and training on
 every picture part: the Open Images upload, kani-aspectus-data (COCO, DOCCI, PD12M, DiffusionDB), Megalith-10M
 (megalith1-4) and more PD12M (pd12m2-3), about 11M pictures. A stopped session continues when this kernel's own
-output is attached as well. Nothing is deployed from here."""
+output is attached as well."""
 import glob
 from pathlib import Path
 import shutil

@@ -3,7 +3,7 @@ Kani Otter 4.13 + the Kani Pixels v3 parent from hashtagpro/kani-pixels-tpu-weig
 hashtagpro/pixels-broad-v4 holds the first session's checkpoint (one H100 session on Modal); --phase-lr starts a new
 warmup + cosine phase on top of its finished plan. A stopped session continues when this kernel's own output is
 attached as well. T4s have no fast bfloat16: float16 matmuls with loss scaling, and each batch of 128 is split in 4
-slices to fit 16 GB. Internet is on only to install a CUDA JAX when the image has none. Nothing is deployed from here."""
+slices to fit 16 GB. Internet is on only to install a CUDA JAX when the image has none."""
 import glob
 from pathlib import Path
 import subprocess

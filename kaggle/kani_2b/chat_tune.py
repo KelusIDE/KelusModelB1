@@ -8,6 +8,17 @@ early leaves a recovery file; chat.py --lora merges them into the weights. Evalu
 
     python kaggle/kani_2b/chat_tune.py --model training-runs/kani-2b/preview --out training-runs/kani-2b/chat-lora
 """
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - Start with --steps 50 --minutes 10 to check memory and speed on your machine, then run the full job.
+# - If memory runs out, lower --max-tokens first, then add --checkpointing. Conversations go through one at a time, so
+#   --accum changes the effective batch but not the memory use.
+# - Adapters are saved every --save-every steps, so a stopped run still leaves something to test.
+# - Change the model's name in the data (this script turns "Otter 4.13" into "Kani 2B") so it introduces itself
+#   correctly.
+# - Chat with the result (chat.py --lora) and run your tests before you share it. A few minutes of reading replies
+#   shows problems that the validation loss hides.
+
 import argparse
 import hashlib
 import json

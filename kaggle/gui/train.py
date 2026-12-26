@@ -1,4 +1,15 @@
 """Screenshot/action supervised training on the project's own Aspectus weights."""
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - Split by task, not by screenshot. Frames from one task look almost the same, so splitting them leaks answers into
+#   the test.
+# - Run the blank-image and shuffled-image controls. If the model scores nearly as well without the right screenshot,
+#   it is guessing from the instruction text.
+# - Predicted actions are proposals. Show them to a person, and never let a model click or type on a real computer
+#   without someone watching.
+# - When the image grid grows (10x10 to 28x28 here), the position embeddings are interpolated from the parent's. Give
+#   the model time to adapt before judging it.
+
 import argparse
 from collections import Counter, defaultdict
 import hashlib

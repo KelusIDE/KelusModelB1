@@ -1,5 +1,5 @@
 """Kani Pixels upscalers on Kaggle T4 x2 (built by kaggle/pixels_sr/build_kernel.py; trainer = kaggle/pixels_sr/train_sr.py).
-COCO 2017 full-size photos from the attached awsaf49/coco-2017-dataset. Nothing is deployed from here."""
+COCO 2017 full-size photos from the attached awsaf49/coco-2017-dataset."""
 import base64, os, subprocess, sys, time
 from pathlib import Path
 src = Path('/kaggle/working/src'); src.mkdir(parents=True, exist_ok=True)

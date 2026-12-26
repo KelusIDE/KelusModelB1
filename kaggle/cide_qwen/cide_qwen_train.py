@@ -11,6 +11,22 @@ made only at those positions, in chunks that are recomputed during the backward 
 
 Writes `adapter/` (PEFT format) at every save and at the end, `metrics.jsonl`, and `done.json`.
 """
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - Smoke-test on the CPU with a tiny model folder and --limit 8 before using GPU hours.
+# - Score the base model with your own test before training. Without that number you cannot tell whether the fine-tune
+#   helped.
+# - The model copies the style of its training answers. Cide Shell 1 learned one-line tldr answers and its
+#   explanations fell from 19/20 to 8/20 even though its validation loss looked fine. Make the answers in your data
+#   look like the answers you want.
+# - Fine-tuning can remove behaviour you did not train on. Cide Shell 2 lost safety warnings (14/15 to 11/15) because
+#   its how-to rows answered risky requests with a bare command. Keep some rows for every behaviour you need to keep.
+# - A cheap way to keep the base model's good habits is to let the base model answer your questions, check the answers
+#   automatically, and train on the ones that pass (see kaggle/cide_shell/distill.py).
+# - --init-adapter continues an earlier adapter. Use a lower learning rate for a short follow-up run (we used 5e-5
+#   after 1e-4).
+# - Sequences longer than --max-length are dropped and counted in the log. Check the count before trusting the run.
+
 import argparse
 import json
 import math

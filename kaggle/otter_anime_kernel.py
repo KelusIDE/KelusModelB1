@@ -1,6 +1,6 @@
 """Bounded Otter 4.12 persona fine-tune with raw before/after behavior probes.
 
-Input layout matches kaggle_finetune.py. Nothing is deployed automatically.
+Input layout matches kaggle_finetune.py.
 """
 import glob
 import json

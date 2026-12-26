@@ -1,6 +1,6 @@
 """Kani Aspectus training (Kaggle GPU T4 x2): kani_aspectus.py from dataset hashtagpro/kani-aspectus-code on the
 attached pictures (hashtagpro/kani-aspectus-openimages + the kani-aspectus-data output). Uses every GPU via torchrun.
-A stopped session continues when this kernel's own output is attached as well. Nothing is deployed from here."""
+A stopped session continues when this kernel's own output is attached as well."""
 import glob
 from pathlib import Path
 import shutil

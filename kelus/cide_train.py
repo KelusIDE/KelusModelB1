@@ -1,11 +1,18 @@
-"""Train two separate descendants of our own Kani v7. Never replaces v7.
+"""Train two separate descendants of our own Kani v7, leaving v7 itself unchanged.
 
     python3 data/make_cide.py
     python3 -m kelus.cide_train
 
-Uses the project's NumPy trainer, autograd and AdamW. Publishes local exports
-only; production selection/deployment requires evaluating the new checkpoints.
+Uses the project's NumPy trainer, autograd and AdamW, and writes local exports. Evaluate the new
+checkpoints before you choose one.
 """
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - A coding model needs a test that runs its code. Write the test before training and run it on the parent first, so
+#   you know the starting score.
+# - Run model-written code only inside a sandbox (a container or a throwaway user with no network), never directly on
+#   your own machine.
+
 import argparse
 import json
 from pathlib import Path

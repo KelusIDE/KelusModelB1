@@ -1,3 +1,16 @@
+"""Teach the Aspectus question model printed arithmetic, from reading numbers up to solving simple sums.
+
+See kaggle/aspectus/MATH.md for the curriculum, splits and the Kaggle kernel.
+"""
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - Keep some of the parent's old task in the mix (10% of sampling weight here is VQA v2 photo questions). Training on
+#   the new task alone makes the model forget the old one.
+# - Group splits by the underlying problem. Paraphrases and re-renders of one expression stay together, and so do
+#   reversed operands like 3+4 and 4+3.
+# - Teach in stages: reading the numbers first, then solving. The model cannot solve what it cannot read.
+# - Balance the operation types when sampling. Otherwise the easiest category takes over.
+
 import argparse
 from collections import Counter
 import gc

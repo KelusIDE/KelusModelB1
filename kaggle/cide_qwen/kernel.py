@@ -7,7 +7,7 @@ v3 continued v2 on 2,304 canvas arcade games (data/make_cide_qwen_v3.py). v2 con
 row (data/make_cide_qwen_v2.py). v1 trained a fresh adapter on cide-qwen-v1.jsonl (data/make_cide_qwen.py).
 Dataset keluscorp/kani-cide-qwen-input holds those files and cide_qwen_train.py. The base model downloads from Hugging Face (public, Apache 2.0; no token is used here). Output:
 cide-qwen/adapter (PEFT LoRA, ~150 MB), metrics.jsonl, done.json. The Mac converts the adapter for MLX
-(kaggle/cide_qwen/peft_to_mlx.py) and runs Cide's tests; nothing is deployed from here.
+(kaggle/cide_qwen/peft_to_mlx.py) and runs Cide's tests.
 """
 import glob
 import importlib.util

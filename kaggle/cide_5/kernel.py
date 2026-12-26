@@ -4,8 +4,7 @@ contracts, Kel, websites, React, shell commands; 79,632 conversations). Cide 4.6
 and each lost skills; this one starts over. Packed on the Mac by kaggle/cide_instruct.py pack (dataset
 keluscorp/kani-cide-5-input: parent.npz with its rotary context set to 4,096 + cide-v19-tokens.npz + the two scripts).
 One epoch: 20,000 steps, batch 4, lr 8e-5, cosine to a tenth. Snapshots s10000/s15000/s20000 + best.npz; a stopped
-session resumes from checkpoint.pt when this kernel's own output is attached. Tests run on the Mac; nothing is
-deployed from here.
+session resumes from checkpoint.pt when this kernel's own output is attached. Tests run on the Mac.
 """
 import glob
 from pathlib import Path

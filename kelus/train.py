@@ -1,4 +1,25 @@
 """Train or resume B1 from randomly initialized weights using only local data."""
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - Start small. The defaults (width 96, 3 layers, 256-token context) train in minutes on a laptop and show whether
+#   your data works before you spend hours on a bigger model.
+# - On a Mac, run it with a NumPy that uses Apple Accelerate (NumPy 2.x in .venv). The system python3's OpenBLAS build
+#   trained about 9x slower for us.
+# - Rows are chat JSONL: {"split": "train" or "validation", "messages": [{"role": "user", ...}, {"role": "assistant",
+#   ...}]}. Without split fields, 15% of conversations are held out at random. Loss covers the assistant turns only.
+# - Turns must alternate user and assistant, starting with the user. A system turn is rejected, so put any persona or
+#   rules into the assistant replies themselves.
+# - --resume continues the same run with its Adam state. --init-from starts a new curriculum from your own weights
+#   with a fresh optimizer; use it when the data changes. Both keep the parent's tokenizer and size, so --bpe-vocab,
+#   --width, --layers and --heads only matter for a brand-new model.
+# - Pass --dropout 0 for a new model if you want to continue it on the Mac GPU with kelus.gpu_train, which has no
+#   dropout and refuses checkpoints trained with it.
+# - The checkpoint with the lowest validation loss is not always the best chatter. In our B2:2F runs, a short
+#   behaviour test (a few prompts with expected answers) picked better checkpoints than loss did, so keep one and run
+#   it on every saved checkpoint.
+# - --patience stops the run after that many validation checks without improvement, which saves time on small data
+#   sets that overfit quickly.
+
 import argparse
 import json
 import math

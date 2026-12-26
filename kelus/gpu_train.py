@@ -11,6 +11,23 @@ Learning-rate schedules, loss, AdamW and clipping match the CPU trainers (kelus.
     .venv/bin/python -m kelus.gpu_train instruct --init-from A.npz --data data/instruct-v7.jsonl --out checkpoints/B.npz --steps 10000
     .venv/bin/python -m kelus.gpu_train pretrain --data data/sketch-v1 --run training-runs/kani-sketch-v1 --steps 12000 --context 256 --width 256
 """
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - The files match the CPU trainers, so you can prototype with kelus.train and continue here (or the other way round)
+#   with --resume or --init-from.
+# - It continues only checkpoints trained without dropout (kelus.train --dropout 0), because the GPU path has no
+#   dropout.
+# - If the Mac runs short of memory, lower --batch, add --gradient-checkpointing (recomputes activations), and set
+#   --memory-gb below your free RAM. Close large apps; swap on a full disk can stop the run.
+# - Long runs on a Mac: start them with nohup and caffeinate -i so they keep going when the terminal closes or the
+#   screen sleeps, and keep the lid open on laptops.
+# - --balance-field samples each value of a JSONL field equally (for example "language"). Use it when one group would
+#   otherwise drown out the rest.
+# - --weights-only-best keeps best.npz small. latest.npz stays resumable either way.
+# - Watch validation loss as well as training loss. Our multilingual continuation on the Mac kept lowering training
+#   loss while validation got worse, so stop or change the data when the two move apart. Then confirm the chosen
+#   checkpoint with a task test.
+
 import argparse
 import dataclasses
 import fcntl

@@ -1,4 +1,20 @@
 """Train RGB video diffusion from scratch, with held-source evaluation and resumable saves."""
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - Try --smoke on a CPU first. It runs a tiny model on fixture clips and catches data and shape errors before you
+#   spend GPU hours.
+# - Kaggle sessions stop after about 12 hours. Keep --hours below that, attach the previous output, and pass --resume.
+#   With --new-data you can resume onto a grown corpus while keeping the same validation and test clips.
+# - On T4 GPUs, --precision fp16 is much faster than fp32 (weights stay float32, with loss scaling). Activation
+#   checkpointing saves memory but recomputes work; our fastest setting that fit was fp16 with a small batch and --no-
+#   checkpointing.
+# - Validation and test clips are chosen by a hash of the source video, so near-identical shots never sit on both
+#   sides of the split. Keep that rule if you add your own videos.
+# - Check that the conditioning works. Our test also scores each clip with a wrong category; when the wrong-label loss
+#   is almost the same as the right one, the model is ignoring the label.
+# - Sample with several guidance values (sample.py --guidance) and compare. Guidance 3 gave less speckle and flicker
+#   than 2 for our model.
+
 import argparse
 import copy
 import hashlib

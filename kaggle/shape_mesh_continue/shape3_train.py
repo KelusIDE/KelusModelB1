@@ -2,9 +2,16 @@
 
 Run with --root containing validated.jsonl and samples/*.npz. This is a new,
 small model trained from scratch on real geometry, not a renamed Shape 2 run.
-No checkpoint is deployed automatically. Text and geometry holdouts are grouped
-by source author. Inference exports contain no source meshes or Python service.
+Text and geometry holdouts are grouped by source author. Inference exports contain no source meshes or Python service.
 """
+# Training tips (from our own runs; see TRAIN_YOUR_OWN.md for the step-by-step guide):
+#
+# - Hold out by source author, not by item. One author's models share style, so a random split overstates
+#   generalisation.
+# - --max-seconds and --save-every let a time-limited session stop cleanly and leave a checkpoint to resume from.
+# - Check that the export runs in the browser before long training. A model that cannot be exported is not useful
+#   there however good its scores are.
+
 import argparse
 import collections
 import hashlib

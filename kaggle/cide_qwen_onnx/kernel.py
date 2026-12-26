@@ -1,7 +1,7 @@
 """Cide on Qwen: browser files (Kaggle, CPU only). Merges the LoRA adapter from keluscorp/kani-cide-qwen into
 Qwen/Qwen2.5-Coder-1.5B-Instruct, then exports ONNX and quantizes it to q4f16 with transformers.js's own conversion
 scripts (tag 3.7.6, pinned with their requirements), the format web/src/qwenModel.ts loads with WebGPU.
-Output: cide-qwen-web/ (config, tokenizer, onnx/model_q4f16.onnx). Nothing is deployed from here."""
+Output: cide-qwen-web/ (config, tokenizer, onnx/model_q4f16.onnx)."""
 import glob
 from pathlib import Path
 import shutil

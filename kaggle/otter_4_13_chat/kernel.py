@@ -4,7 +4,7 @@ Data (v3): instruct-v21 = Otter 4.12's mix with its feelings rows capped (51% ->
 smol-smoltalk, OpenAssistant oasst1 and plain hand-written rows (data/make_instruct_v21.py), packed on the Mac by
 kaggle/cide_instruct.py pack (tokens: hashtagpro/kani-otter-4-13-chat-v3-input; parent: hashtagpro/kani-otter-4-13-chat-input). Same recipe as the Mac's Otter 4.12 run:
 12,000 steps, batch 4, lr 5e-5, cosine to a tenth. Snapshots s4000/s8000/s12000 + best.npz; a stopped session resumes
-from checkpoint.pt when this kernel's own output is attached. The tests run on the Mac; nothing is deployed from here.
+from checkpoint.pt when this kernel's own output is attached. The tests run on the Mac.
 """
 import glob
 from pathlib import Path
